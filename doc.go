@@ -1,0 +1,11 @@
+// Package notify provides a unified notification Channel with failover and a
+// redacting log sink, plus SMS / mail / push provider ports under subpackages.
+//
+// Design constraints:
+//   - No viper, environment variables, or config file paths inside the library.
+//   - No global singletons or log.Fatal; callers construct channels via New*.
+//   - New* returns Channel (or subpackage Sender/Mailer) for mocks and DI.
+//   - Secrets and endpoints live on Config structs passed by the caller.
+//   - Heavy vendor SDKs are not required; providers use stdlib net/http or net/smtp.
+//   - go-sms / go-mail / go-push remain available during migration.
+package notify
