@@ -2,6 +2,7 @@ package sms
 
 import (
 	"errors"
+	"net/url"
 	"strings"
 )
 
@@ -60,7 +61,7 @@ type AliyunConfig struct {
 	// RegionID is the SMS region; defaults to cn-hangzhou when empty.
 	RegionID string
 	// Endpoint overrides the SMS API endpoint (for httptest).
-	// Doc: https://help.aliyun.com/document_detail/101414.html
+	// It must be https. Doc: https://help.aliyun.com/document_detail/101414.html
 	Endpoint string
 	// HTTPClient is the HTTP client used for requests; nil uses a client with a 10s timeout.
 	HTTPClient HTTPDoer
@@ -76,6 +77,11 @@ func (c AliyunConfig) Validate() error {
 	}
 	if strings.TrimSpace(c.SignName) == "" {
 		return errors.New("aliyun sign name is not set")
+	}
+	ep := c.resolvedEndpoint()
+	u, err := url.Parse(ep)
+	if err != nil || u.Host == "" || !strings.EqualFold(u.Scheme, "https") {
+		return errors.New("aliyun endpoint must be https")
 	}
 	return nil
 }

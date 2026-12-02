@@ -75,7 +75,7 @@ func (s *aliyunSender) Send(ctx context.Context, msg Message) error {
 		params["TemplateParam"] = string(b)
 	}
 
-	signature, err := signAliyunParams(params, s.accessKeySecret)
+	signature, err := signAliyunParams(http.MethodPost, params, s.accessKeySecret)
 	if err != nil {
 		return err
 	}
@@ -86,40 +86,59 @@ func (s *aliyunSender) Send(ctx context.Context, msg Message) error {
 		values.Set(k, v)
 	}
 
-	reqURL := s.endpoint + "/?" + values.Encode()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, reqURL, http.NoBody)
+	host := endpointHost(s.endpoint)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.endpoint+"/", strings.NewReader(values.Encode()))
 	if err != nil {
 		return fmt.Errorf("aliyun create request: %w", err)
 	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 
 	resp, err := s.client.Do(req)
 	if err != nil {
-		return fmt.Errorf("aliyun request: %w", err)
+		return aliyunTransportError(host, err)
 	}
 	defer resp.Body.Close()
 
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return fmt.Errorf("aliyun api error: status %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
+		return fmt.Errorf("aliyun api error: host %s: status %d", host, resp.StatusCode)
 	}
 
 	var parsed struct {
-		Code    string `json:"Code"`
-		Message string `json:"Message"`
+		Code string `json:"Code"`
 	}
 	if err := json.Unmarshal(body, &parsed); err != nil {
-		return fmt.Errorf("aliyun decode response: %w", err)
+		return fmt.Errorf("aliyun decode response: host %s: status %d: %w", host, resp.StatusCode, err)
 	}
 	if parsed.Code != "OK" {
-		if parsed.Message == "" {
-			parsed.Message = string(body)
+		code := parsed.Code
+		if code == "" {
+			code = "unknown"
 		}
-		return fmt.Errorf("aliyun send failed: %s", parsed.Message)
+		return fmt.Errorf("aliyun send failed: host %s: status %d: code %s", host, resp.StatusCode, code)
 	}
 	return nil
 }
 
-func signAliyunParams(params map[string]string, secret string) (string, error) {
+// aliyunTransportError drops url.Error.URL so a canceled request cannot leak
+// the phone number, template parameters, access key id, or signature.
+func aliyunTransportError(host string, err error) error {
+	var ue *url.Error
+	if errors.As(err, &ue) && ue.Err != nil {
+		err = ue.Err
+	}
+	return fmt.Errorf("aliyun request: host %s: %w", host, err)
+}
+
+func endpointHost(endpoint string) string {
+	u, err := url.Parse(endpoint)
+	if err != nil || u.Host == "" {
+		return "unknown"
+	}
+	return u.Host
+}
+
+func signAliyunParams(method string, params map[string]string, secret string) (string, error) {
 	keys := make([]string, 0, len(params))
 	for k := range params {
 		if k == "Signature" {
@@ -139,7 +158,7 @@ func signAliyunParams(params map[string]string, secret string) (string, error) {
 		canonical.WriteString(percentEncode(params[k]))
 	}
 
-	stringToSign := "GET&" + percentEncode("/") + "&" + percentEncode(canonical.String())
+	stringToSign := method + "&" + percentEncode("/") + "&" + percentEncode(canonical.String())
 	mac := hmac.New(sha1.New, []byte(secret+"&"))
 	if _, err := mac.Write([]byte(stringToSign)); err != nil {
 		return "", fmt.Errorf("aliyun sign: %w", err)

@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - S-072: after the TCP dial, SMTP sets a deadline from the context (or `Config.Timeout`) and closes the connection when the context ends. A peer that accepts and never sends a 220 banner no longer blocks `Send` past the caller's deadline. The returned error wraps `ctx.Err()` when the context ended the session.
+- S-073: Aliyun SMS sends RPC parameters in a POST body instead of the query string. `AliyunConfig.Endpoint` must be `https` (the default already is). Transport errors keep the host and the underlying error, and drop `url.Error.URL`. API failures keep the host, HTTP status, and Aliyun `Code`; the response body and `Message` text are not included.
 
 ## [0.1.0] - 2026-11-30
 
