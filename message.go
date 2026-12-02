@@ -19,4 +19,8 @@ type Message struct {
 	Meta map[string]string
 	// Headers are optional transport or MIME headers.
 	Headers map[string]string
+	// IdempotencyKey is supplied by the caller. Failover forwards the same message,
+	// so every channel sees the same key. Provider ports copy it into the field
+	// that provider uses to coalesce or deduplicate a notification.
+	IdempotencyKey string
 }

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Breaking
+
+- S-113: `Failover` tries the next channel only when the error wraps `ErrNotAccepted`. Any other error, including "the provider accepted the message and then the call timed out", is returned to the caller. Callers that previously relied on every error failing over must return `ErrNotAccepted` only when nothing was accepted.
+- S-113: `notify.Message` and `push.Message` gain `IdempotencyKey`. FCM writes it to `android.collapse_key` and `apns.headers.apns-collapse-id`. APNs writes it to the `apns-collapse-id` header. Keys longer than 64 bytes are rejected and no request is sent.
+- S-113: FCM and APNs `Send` return `*push.PartialError` (with `Accepted` token list) when an earlier token succeeded and a later one failed. That error does not wrap `ErrNotAccepted`. A failure before any token is accepted does. FCM API errors keep the HTTP status and the Google `error.status` code and drop the response body.
+
 ### Fixed
 
 - S-072: after the TCP dial, SMTP sets a deadline from the context (or `Config.Timeout`) and closes the connection when the context ends. A peer that accepts and never sends a 220 banner no longer blocks `Send` past the caller's deadline. The returned error wraps `ctx.Err()` when the context ended the session.

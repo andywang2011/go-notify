@@ -50,13 +50,13 @@ func (s *apnsSender) Send(ctx context.Context, msg Message) error {
 	if strings.TrimSpace(jwt) == "" {
 		return fmt.Errorf("apns jwt is empty")
 	}
-
-	for _, deviceToken := range msg.Tokens {
-		if err := s.sendOne(ctx, jwt, deviceToken, msg); err != nil {
-			return err
-		}
+	if err := checkIdempotencyKey(msg.IdempotencyKey); err != nil {
+		return err
 	}
-	return nil
+
+	return sendEach(msg.Tokens, func(deviceToken string) error {
+		return s.sendOne(ctx, jwt, deviceToken, msg)
+	})
 }
 
 func (s *apnsSender) sendOne(ctx context.Context, jwt, deviceToken string, msg Message) error {
@@ -75,6 +75,9 @@ func (s *apnsSender) sendOne(ctx context.Context, jwt, deviceToken string, msg M
 	req.Header.Set("apns-topic", s.bundleID)
 	req.Header.Set("apns-push-type", "alert")
 	req.Header.Set("Content-Type", "application/json")
+	if msg.IdempotencyKey != "" {
+		req.Header.Set("apns-collapse-id", msg.IdempotencyKey)
+	}
 
 	resp, err := s.client.Do(req)
 	if err != nil {

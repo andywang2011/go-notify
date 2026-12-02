@@ -13,4 +13,8 @@
 //     "production" and "staging" unless allowInProduction is set.
 //     APNs errors keep the host, HTTP status, and reason code. They do not
 //     include the device-token path or the response body.
+//   - FCM and APNs copy Message.IdempotencyKey (max 64 bytes) to the provider
+//     collapse fields. If one token is accepted and a later token fails, Send
+//     returns *PartialError listing the accepted tokens and does not wrap
+//     notify.ErrNotAccepted. A failure before any accept does.
 package push

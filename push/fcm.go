@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"regexp"
 	"strings"
 )
 
@@ -47,13 +48,13 @@ func (s *fcmSender) Send(ctx context.Context, msg Message) error {
 	if strings.TrimSpace(token) == "" {
 		return fmt.Errorf("fcm access token is empty")
 	}
-
-	for _, deviceToken := range msg.Tokens {
-		if err := s.sendOne(ctx, token, deviceToken, msg); err != nil {
-			return err
-		}
+	if err := checkIdempotencyKey(msg.IdempotencyKey); err != nil {
+		return err
 	}
-	return nil
+
+	return sendEach(msg.Tokens, func(deviceToken string) error {
+		return s.sendOne(ctx, token, deviceToken, msg)
+	})
 }
 
 func (s *fcmSender) sendOne(ctx context.Context, accessToken, deviceToken string, msg Message) error {
@@ -82,9 +83,26 @@ func (s *fcmSender) sendOne(ctx context.Context, accessToken, deviceToken string
 
 	respBody, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return fmt.Errorf("fcm api error: status %d: %s", resp.StatusCode, strings.TrimSpace(string(respBody)))
+		return fmt.Errorf("fcm api error: status %d: code %s", resp.StatusCode, fcmVendorCode(respBody))
 	}
 	return nil
+}
+
+var fcmStatusPattern = regexp.MustCompile(`^[A-Z][A-Z0-9_]{0,63}$`)
+
+func fcmVendorCode(body []byte) string {
+	var parsed struct {
+		Error struct {
+			Status string `json:"status"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(body, &parsed); err != nil {
+		return "unknown"
+	}
+	if !fcmStatusPattern.MatchString(parsed.Error.Status) {
+		return "unknown"
+	}
+	return parsed.Error.Status
 }
 
 func buildFCMMessage(token string, msg Message) map[string]interface{} {
@@ -100,8 +118,18 @@ func buildFCMMessage(token string, msg Message) map[string]interface{} {
 	if len(msg.Data) > 0 {
 		out["data"] = msg.Data
 	}
+	android := map[string]interface{}{}
 	if msg.Platform == PlatformAndroid {
-		out["android"] = map[string]interface{}{"priority": "HIGH"}
+		android["priority"] = "HIGH"
+	}
+	if msg.IdempotencyKey != "" {
+		android["collapse_key"] = msg.IdempotencyKey
+		out["apns"] = map[string]interface{}{
+			"headers": map[string]string{"apns-collapse-id": msg.IdempotencyKey},
+		}
+	}
+	if len(android) > 0 {
+		out["android"] = android
 	}
 	return out
 }

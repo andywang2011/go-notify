@@ -129,6 +129,67 @@ type apnsDoer func(*http.Request) (*http.Response, error)
 
 func (f apnsDoer) Do(r *http.Request) (*http.Response, error) { return f(r) }
 
+func TestAPNsWritesIdempotencyKey(t *testing.T) {
+	var collapse string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		collapse = r.Header.Get("apns-collapse-id")
+		w.WriteHeader(http.StatusOK)
+	}))
+	t.Cleanup(srv.Close)
+	sender, err := NewAPNs(APNsConfig{
+		KeyID: "K", TeamID: "T", BundleID: "app.demo",
+		TokenProvider: staticToken("jwt"),
+		BaseURL:       srv.URL,
+		HTTPClient:    srv.Client(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = sender.Send(context.Background(), Message{
+		Tokens: []string{"abc"}, Title: "t", Body: "b", IdempotencyKey: "idem-1",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if collapse != "idem-1" {
+		t.Fatalf("apns-collapse-id = %q", collapse)
+	}
+}
+
+func TestAPNsPartialFailureReportsAcceptedTokens(t *testing.T) {
+	var n int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		n++
+		if n == 1 {
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		w.WriteHeader(http.StatusGone)
+		_, _ = io.WriteString(w, `{"reason":"Unregistered","detail":"secret-body-text"}`)
+	}))
+	t.Cleanup(srv.Close)
+	sender, err := NewAPNs(APNsConfig{
+		KeyID: "K", TeamID: "T", BundleID: "app.demo",
+		TokenProvider: staticToken("jwt"),
+		BaseURL:       srv.URL,
+		HTTPClient:    srv.Client(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = sender.Send(context.Background(), Message{Tokens: []string{"tok-a", "tok-b"}, Title: "t", Body: "b"})
+	var partial *PartialError
+	if !errors.As(err, &partial) {
+		t.Fatalf("got %v", err)
+	}
+	if len(partial.Accepted) != 1 || partial.Accepted[0] != "tok-a" {
+		t.Fatalf("accepted = %#v", partial.Accepted)
+	}
+	if strings.Contains(err.Error(), "secret-body-text") || strings.Contains(err.Error(), "tok-a") {
+		t.Fatalf("error leaked: %v", err)
+	}
+}
+
 func TestAPNsSendHTTPError(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusGone)

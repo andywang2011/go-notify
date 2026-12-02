@@ -6,6 +6,11 @@ import (
 	"fmt"
 )
 
+// ErrNotAccepted means the channel did not accept the message.
+// Failover tries the next channel only when errors.Is(err, ErrNotAccepted).
+// Any other error is returned to the caller, including a send that already reached a provider.
+var ErrNotAccepted = errors.New("notify: message was not accepted")
+
 // Failover tries each Channel in order until one succeeds.
 type Failover struct {
 	channels []Channel
@@ -34,8 +39,12 @@ func (f *Failover) Send(ctx context.Context, msg Message) error {
 			return err
 		}
 		if err := ch.Send(ctx, msg); err != nil {
-			errs = append(errs, fmt.Errorf("channel[%d]: %w", i, err))
-			continue
+			wrapped := fmt.Errorf("channel[%d]: %w", i, err)
+			if errors.Is(err, ErrNotAccepted) {
+				errs = append(errs, wrapped)
+				continue
+			}
+			return wrapped
 		}
 		return nil
 	}
