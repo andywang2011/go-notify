@@ -22,6 +22,9 @@ var (
 	ErrSTARTTLSRequired = errors.New("mail: STARTTLS required but not offered by server")
 	// ErrHeaderInjection is returned when an address, subject, or header contains CR or LF.
 	ErrHeaderInjection = errors.New("mail: header injection detected")
+	// ErrAUTHRequired is returned when Username is set and the server does not advertise AUTH.
+	// The message is not submitted.
+	ErrAUTHRequired = errors.New("mail: SMTP AUTH required but not offered by server")
 )
 
 // sendMailFunc sends a raw RFC 822 message; injected in tests via NewSMTPWithSendMail.
@@ -124,10 +127,12 @@ func (m *smtpMailer) deliver(ctx context.Context, addr string, auth smtp.Auth, f
 	}
 
 	if auth != nil {
-		if ok, _ := client.Extension("AUTH"); ok {
-			if err := client.Auth(auth); err != nil {
-				return annotateSMTP(ctx, "mail: smtp auth", err)
-			}
+		ok, _ := client.Extension("AUTH")
+		if !ok {
+			return ErrAUTHRequired
+		}
+		if err := client.Auth(auth); err != nil {
+			return annotateSMTP(ctx, "mail: smtp auth", err)
 		}
 	}
 

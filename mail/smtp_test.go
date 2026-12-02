@@ -158,6 +158,30 @@ func TestDeliverReturnsWhenPeerAcceptsAndStaysSilent(t *testing.T) {
 	}
 }
 
+func TestSendFailsWhenUsernameSetAndServerOmitsAUTH(t *testing.T) {
+	srv := newFakeSMTPServerOpts(t, false, false)
+	defer srv.Close()
+
+	cfg := validSMTPConfig()
+	cfg.Host = srv.host
+	cfg.Port = srv.port
+	cfg.Username = "user"
+	cfg.Password = "pass"
+	m, err := NewSMTP(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = m.Send(context.Background(), Message{
+		To:       []string{"ada@example.com"},
+		Subject:  "s",
+		TextBody: "secret-body",
+	})
+	srv.waitDone(t)
+	if err == nil || !errors.Is(err, ErrAUTHRequired) || srv.data || strings.Contains(srv.body, "secret-body") {
+		t.Fatalf("mail sent without AUTH: err=%v data=%v body=%q", err, srv.data, srv.body)
+	}
+}
+
 func TestSendViaFakeSMTPServer(t *testing.T) {
 	srv := newFakeSMTPServer(t)
 	defer srv.Close()
@@ -369,16 +393,24 @@ type fakeSMTPServer struct {
 	authed   bool
 	// offerStartTLS makes the server advertise STARTTLS and then abort the handshake.
 	offerStartTLS bool
+	// offerAuth makes the server advertise AUTH. Existing servers default this to true.
+	offerAuth bool
+	data      bool
 }
 
 func newFakeSMTPServer(t *testing.T) *fakeSMTPServer {
 	t.Helper()
-	return newFakeSMTPServerWith(t, false)
+	return newFakeSMTPServerOpts(t, false, true)
 }
 
 // newFakeSMTPServerWith starts a fake server; when offerStartTLS is true it advertises
 // STARTTLS and drops the connection after the 220 reply so the client handshake fails.
 func newFakeSMTPServerWith(t *testing.T, offerStartTLS bool) *fakeSMTPServer {
+	t.Helper()
+	return newFakeSMTPServerOpts(t, offerStartTLS, true)
+}
+
+func newFakeSMTPServerOpts(t *testing.T, offerStartTLS, offerAuth bool) *fakeSMTPServer {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -386,12 +418,12 @@ func newFakeSMTPServerWith(t *testing.T, offerStartTLS bool) *fakeSMTPServer {
 	}
 	addr := ln.Addr().(*net.TCPAddr)
 	s := &fakeSMTPServer{
-		ln:   ln,
-		host: addr.IP.String(),
-		port: addr.Port,
-		done: make(chan struct{}),
-
+		ln:            ln,
+		host:          addr.IP.String(),
+		port:          addr.Port,
+		done:          make(chan struct{}),
 		offerStartTLS: offerStartTLS,
+		offerAuth:     offerAuth,
 	}
 	go s.serve()
 	return s
@@ -447,7 +479,9 @@ func (s *fakeSMTPServer) serve() {
 			if s.offerStartTLS {
 				writeLine("250-STARTTLS")
 			}
-			writeLine("250-AUTH PLAIN")
+			if s.offerAuth {
+				writeLine("250-AUTH PLAIN")
+			}
 			writeLine("250 OK")
 		case strings.HasPrefix(upper, "STARTTLS"):
 			if s.offerStartTLS {
@@ -468,6 +502,7 @@ func (s *fakeSMTPServer) serve() {
 			s.rcptTo = append(s.rcptTo, rcpt)
 			writeLine("250 OK")
 		case upper == "DATA":
+			s.data = true
 			writeLine("354 End data with <CR><LF>.<CR><LF>")
 			var body strings.Builder
 			for {
