@@ -104,6 +104,60 @@ func TestSendContextCanceled(t *testing.T) {
 	}
 }
 
+// TestDeliverReturnsWhenPeerAcceptsAndStaysSilent covers a peer that completes
+// the TCP handshake and then never sends the 220 banner. The caller's deadline
+// must unblock Send; the handler must not sit in the banner read.
+func TestDeliverReturnsWhenPeerAcceptsAndStaysSilent(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	accepted := make(chan struct{})
+	go func() {
+		c, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		defer c.Close()
+		close(accepted)
+		time.Sleep(30 * time.Second)
+	}()
+	addr := ln.Addr().(*net.TCPAddr)
+	m, err := NewSMTP(Config{
+		Host:    addr.IP.String(),
+		Port:    addr.Port,
+		From:    "a@b.c",
+		TLS:     false,
+		Timeout: time.Second,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		done <- m.Send(ctx, Message{To: []string{"ada@example.com"}, Subject: "s", TextBody: "b"})
+	}()
+	select {
+	case <-accepted:
+	case <-time.After(time.Second):
+		t.Fatal("server was not dialed")
+	}
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("expected error after context deadline")
+		}
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("err = %v, want context.DeadlineExceeded", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("Send blocked after dial despite canceled context")
+	}
+}
+
 func TestSendViaFakeSMTPServer(t *testing.T) {
 	srv := newFakeSMTPServer(t)
 	defer srv.Close()
