@@ -6,6 +6,10 @@
 //   - No global singletons or log.Fatal; callers construct channels via New*.
 //   - New* returns Channel (or subpackage Sender/Mailer) for mocks and DI.
 //   - Secrets and endpoints live on Config structs passed by the caller.
+//   - Log sinks redact subject, body, html, meta, headers, and tokens. Do not
+//     attach NewLogChannel or the sms/mail/push log senders to stdout or a log
+//     collector. New*ForEnv refuses env "production" and "staging" unless
+//     allowInProduction is set.
 //   - Heavy vendor SDKs are not required; providers use stdlib net/http or net/smtp.
 //   - go-sms / go-mail / go-push remain available during migration.
 package notify

@@ -3,9 +3,11 @@ package push
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 )
@@ -64,6 +66,68 @@ func TestAPNsSendSuccess(t *testing.T) {
 		t.Fatalf("payload = %v", payload)
 	}
 }
+
+func TestAPNsErrorOmitsDeviceTokenAndBody(t *testing.T) {
+	const tok = "abcdef0123456789abcdef0123456789"
+	doer := apnsDoer(func(r *http.Request) (*http.Response, error) {
+		return nil, &url.Error{Op: r.Method, URL: r.URL.String(), Err: context.DeadlineExceeded}
+	})
+	sender, err := NewAPNs(APNsConfig{
+		KeyID: "K", TeamID: "T", BundleID: "app.demo",
+		TokenProvider: staticToken("jwt"),
+		BaseURL:       "https://api.push.apple.com",
+		HTTPClient:    doer,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = sender.Send(context.Background(), Message{Tokens: []string{tok}, Title: "t", Body: "b"})
+	if err == nil {
+		t.Fatal("expected error")
+	}
+	if strings.Contains(err.Error(), tok) {
+		t.Fatalf("apns error leaked device token: %v", err)
+	}
+	if !strings.Contains(err.Error(), "api.push.apple.com") {
+		t.Fatalf("error should keep host, got %v", err)
+	}
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("err = %v, want context.DeadlineExceeded", err)
+	}
+}
+
+func TestAPNsAPIErrorKeepsReasonNotBody(t *testing.T) {
+	const tok = "abcdef0123456789abcdef0123456789"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = io.WriteString(w, `{"reason":"BadDeviceToken","detail":"token `+tok+` code 654321"}`)
+	}))
+	t.Cleanup(srv.Close)
+	sender, err := NewAPNs(APNsConfig{
+		KeyID: "K", TeamID: "T", BundleID: "app.demo",
+		TokenProvider: staticToken("jwt"),
+		BaseURL:       srv.URL,
+		HTTPClient:    srv.Client(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = sender.Send(context.Background(), Message{Tokens: []string{tok}, Title: "t", Body: "b"})
+	if err == nil {
+		t.Fatal("expected error")
+	}
+	msg := err.Error()
+	if strings.Contains(msg, tok) || strings.Contains(msg, "654321") {
+		t.Fatalf("apns error echoed body: %v", err)
+	}
+	if !strings.Contains(msg, "400") || !strings.Contains(msg, "BadDeviceToken") {
+		t.Fatalf("error should keep status and reason, got %v", err)
+	}
+}
+
+type apnsDoer func(*http.Request) (*http.Response, error)
+
+func (f apnsDoer) Do(r *http.Request) (*http.Response, error) { return f(r) }
 
 func TestAPNsSendHTTPError(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

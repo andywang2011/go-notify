@@ -336,8 +336,12 @@ func TestLogMailer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(buf.String(), `"Subject":"dev"`) {
-		t.Fatalf("unexpected log: %s", buf.String())
+	out := buf.String()
+	if strings.Contains(out, "log me") || strings.Contains(out, `"Subject":"dev"`) {
+		t.Fatalf("log leaked: %s", out)
+	}
+	if !strings.Contains(out, "***") {
+		t.Fatalf("unexpected log: %s", out)
 	}
 }
 

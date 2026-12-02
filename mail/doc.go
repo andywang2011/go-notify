@@ -9,4 +9,7 @@
 //   - Send accepts context.Context for dial and IO deadlines.
 //
 // Use NewSMTP for production delivery and NewLogMailer for local development.
+// NewLogMailer redacts subject, bodies, and headers. Do not attach it to stdout
+// or a log collector. NewLogMailerForEnv refuses env "production" and "staging"
+// unless allowInProduction is set.
 package mail
