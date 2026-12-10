@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- Minimum Go version is now 1.27.4 (GO-2026-6859, `net/http` `MaxBytesReader` crash).
+
 ### Breaking
 
 - S-113: `Failover` tries the next channel only when the error wraps `ErrNotAccepted`. Any other error, including "the provider accepted the message and then the call timed out", is returned to the caller. Callers that previously relied on every error failing over must return `ErrNotAccepted` only when nothing was accepted.
