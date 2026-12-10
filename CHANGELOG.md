@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- SMS senders require E.164 digits before calling the provider; `ValidateE164` accepts ASCII digits only (SEC-007).
 - Minimum Go version is now 1.27.4 (GO-2026-6859, `net/http` `MaxBytesReader` crash).
 
 ### Breaking
