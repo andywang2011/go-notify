@@ -7,7 +7,7 @@ Subpackages: [sms](sms/), [mail](mail/), [push](push/).
 ## Install
 
 ```bash
-go get github.com/andywang2011/go-notify@v0.1.0
+go get github.com/andywang2011/go-notify@latest
 ```
 
 ## Quick start
