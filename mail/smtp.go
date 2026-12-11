@@ -3,14 +3,18 @@ package mail
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"crypto/tls"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"mime"
 	"mime/quotedprintable"
 	"net"
+	netmail "net/mail"
 	"net/smtp"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -244,6 +248,32 @@ func rejectHeaderName(name string) error {
 	return nil
 }
 
+var plainIDLeft = regexp.MustCompile(`^[A-Za-z0-9._-]{1,128}$`)
+
+// messageIDFor builds a stable Message-ID. Keys with other characters are hashed.
+func messageIDFor(from, key string) string {
+	if !plainIDLeft.MatchString(key) {
+		sum := sha256.Sum256([]byte(key))
+		key = hex.EncodeToString(sum[:16])
+	}
+	domain := "localhost"
+	if addr, err := netmail.ParseAddress(from); err == nil {
+		if _, after, ok := strings.Cut(addr.Address, "@"); ok && after != "" {
+			domain = after
+		}
+	}
+	return "<" + key + "@" + domain + ">"
+}
+
+func hasHeader(headers map[string]string, name string) bool {
+	for k := range headers {
+		if strings.EqualFold(k, name) {
+			return true
+		}
+	}
+	return false
+}
+
 func buildRawMessage(from string, msg Message) ([]byte, error) {
 	var buf bytes.Buffer
 	writeHeader := func(k, v string) {
@@ -255,6 +285,10 @@ func buildRawMessage(from string, msg Message) ([]byte, error) {
 	writeHeader("Subject", mime.QEncoding.Encode("utf-8", msg.Subject))
 	writeHeader("MIME-Version", "1.0")
 	writeHeader("Date", time.Now().UTC().Format(time.RFC1123Z))
+
+	if msg.IdempotencyKey != "" && !hasHeader(msg.Headers, "Message-ID") {
+		writeHeader("Message-ID", messageIDFor(from, msg.IdempotencyKey))
+	}
 
 	for k, v := range msg.Headers {
 		if k == "" {

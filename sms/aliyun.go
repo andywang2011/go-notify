@@ -67,6 +67,9 @@ func (s *aliyunSender) Send(ctx context.Context, msg Message) error {
 		"Timestamp":        time.Now().UTC().Format("2006-01-02T15:04:05Z"),
 		"Version":          aliyunSMSAPIVersion,
 	}
+	if msg.IdempotencyKey != "" {
+		params["OutId"] = msg.IdempotencyKey
+	}
 	if len(msg.TemplateParams) > 0 {
 		b, err := json.Marshal(msg.TemplateParams)
 		if err != nil {

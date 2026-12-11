@@ -14,4 +14,7 @@ type Message struct {
 	TextBody string
 	// Headers holds extra MIME headers (e.g. List-Unsubscribe).
 	Headers map[string]string
+	// IdempotencyKey is the caller's id for this message; it becomes the Message-ID
+	// (unless Headers sets one), so a retried send carries the same id.
+	IdempotencyKey string
 }

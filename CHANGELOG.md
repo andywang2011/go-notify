@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
+- S-113: `sms.Message` and `mail.Message` gain `IdempotencyKey`: Aliyun SMS sends it as `OutId`, SMTP uses it for `Message-ID`. Twilio has no equivalent field and ignores it.
 - S-074: `NewLogChannel`, `sms.NewLogSender`, `mail.NewLogMailer` and `push.NewLogSender` are removed. Use the `New*ForEnv` constructors, which refuse `production` and `staging` unless allowed.
 - S-113: `Failover` tries the next channel only when the error wraps `ErrNotAccepted`. Any other error, including "the provider accepted the message and then the call timed out", is returned to the caller. Callers that previously relied on every error failing over must return `ErrNotAccepted` only when nothing was accepted.
 - S-113: `notify.Message` and `push.Message` gain `IdempotencyKey`. FCM writes it to `android.collapse_key` and `apns.headers.apns-collapse-id`. APNs writes it to the `apns-collapse-id` header. Keys longer than 64 bytes are rejected and no request is sent.

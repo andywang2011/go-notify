@@ -18,6 +18,8 @@ type Message struct {
 	TemplateCode string
 	// TemplateParams are template variable substitutions (Aliyun TemplateParam JSON).
 	TemplateParams map[string]string
+	// IdempotencyKey is the caller's id for this message; Aliyun receives it as OutId.
+	IdempotencyKey string
 }
 
 // validateRecipient requires E.164 digits (the leading "+" is optional, as
