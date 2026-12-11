@@ -12,7 +12,7 @@ import (
 
 func TestLogSenderSend(t *testing.T) {
 	var buf bytes.Buffer
-	sender := NewLogSender(&buf)
+	sender := newLogSender(&buf)
 	err := sender.Send(context.Background(), Message{
 		To:   "+15551234567",
 		Body: "test body",
@@ -31,7 +31,7 @@ func TestLogSenderSend(t *testing.T) {
 }
 
 func TestLogSenderValidation(t *testing.T) {
-	sender := NewLogSender(nil)
+	sender := newLogSender(nil)
 	if err := sender.Send(context.Background(), Message{}); err == nil {
 		t.Fatal("expected error")
 	}
@@ -39,7 +39,7 @@ func TestLogSenderValidation(t *testing.T) {
 
 func TestLogSenderRedactsOTP(t *testing.T) {
 	var buf bytes.Buffer
-	s := NewLogSender(&buf)
+	s := newLogSender(&buf)
 	err := s.Send(context.Background(), Message{
 		To:             "+8613812345678",
 		Body:           "code 654321",
@@ -70,7 +70,7 @@ func TestNewLogSenderForEnvRefusesProductionAndStaging(t *testing.T) {
 }
 
 func TestLogSenderNilWriter(t *testing.T) {
-	sender := NewLogSender(nil)
+	sender := newLogSender(nil)
 	if err := sender.Send(context.Background(), Message{To: "+1", Body: "x"}); err != nil {
 		t.Fatalf("Send() = %v", err)
 	}

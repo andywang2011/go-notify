@@ -13,10 +13,9 @@ type logSender struct {
 	w io.Writer
 }
 
-// NewLogSender returns a Sender that writes redacted JSON lines to w.
-// It does not know the deployment environment. Production and staging callers
-// must use NewLogSenderForEnv. Do not attach w to stdout or a log collector.
-func NewLogSender(w io.Writer) Sender {
+// newLogSender returns a Sender that writes redacted JSON lines to w.
+// It is reachable only through NewLogSenderForEnv. Do not attach w to stdout or a log collector.
+func newLogSender(w io.Writer) Sender {
 	if w == nil {
 		w = io.Discard
 	}
@@ -29,7 +28,7 @@ func NewLogSenderForEnv(w io.Writer, env string, allowInProduction bool) (Sender
 	if err := notify.AllowLogSink(env, allowInProduction); err != nil {
 		return nil, err
 	}
-	return NewLogSender(w), nil
+	return newLogSender(w), nil
 }
 
 // Send writes the message as one JSON object per line.

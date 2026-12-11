@@ -21,7 +21,7 @@ func TestNewLogChannelForEnvRefusesProductionAndStaging(t *testing.T) {
 
 func TestLogChannelRedactsSubjectMetaAndHeaders(t *testing.T) {
 	var buf strings.Builder
-	ch := NewLogChannel(&buf)
+	ch := newLogChannel(&buf)
 	err := ch.Send(context.Background(), Message{
 		To:       "ada@example.com",
 		Subject:  "code 654321",

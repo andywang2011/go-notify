@@ -14,10 +14,9 @@ type logMailer struct {
 	w io.Writer
 }
 
-// NewLogMailer returns a Mailer that logs each Message to w instead of sending SMTP traffic.
-// It does not know the deployment environment. Production and staging callers
-// must use NewLogMailerForEnv. Do not attach w to stdout or a log collector.
-func NewLogMailer(w io.Writer) Mailer {
+// newLogMailer returns a Mailer that logs each Message to w instead of sending SMTP traffic.
+// It is reachable only through NewLogMailerForEnv. Do not attach w to stdout or a log collector.
+func newLogMailer(w io.Writer) Mailer {
 	if w == nil {
 		w = io.Discard
 	}
@@ -30,7 +29,7 @@ func NewLogMailerForEnv(w io.Writer, env string, allowInProduction bool) (Mailer
 	if err := notify.AllowLogSink(env, allowInProduction); err != nil {
 		return nil, err
 	}
-	return NewLogMailer(w), nil
+	return newLogMailer(w), nil
 }
 
 // Send writes msg as a single JSON object followed by a newline.

@@ -13,11 +13,9 @@ type LogChannel struct {
 	w io.Writer
 }
 
-// NewLogChannel returns a Channel that logs each Message to w with PII redacted.
-// It does not know the deployment environment. Production and staging callers
-// must use NewLogChannelForEnv, which refuses those environments unless
-// allowInProduction is set. Do not attach the writer to stdout or a log collector.
-func NewLogChannel(w io.Writer) Channel {
+// newLogChannel returns a Channel that logs each Message to w with PII redacted.
+// It is reachable only through NewLogChannelForEnv. Do not attach w to stdout or a log collector.
+func newLogChannel(w io.Writer) Channel {
 	if w == nil {
 		w = io.Discard
 	}
@@ -30,7 +28,7 @@ func NewLogChannelForEnv(w io.Writer, env string, allowInProduction bool) (Chann
 	if err := AllowLogSink(env, allowInProduction); err != nil {
 		return nil, err
 	}
-	return NewLogChannel(w), nil
+	return newLogChannel(w), nil
 }
 
 // Send writes a redacted copy of msg as one JSON object per line.

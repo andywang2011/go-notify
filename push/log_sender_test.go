@@ -12,7 +12,7 @@ import (
 
 func TestLogSenderSuccess(t *testing.T) {
 	var buf bytes.Buffer
-	s := NewLogSender(&buf)
+	s := newLogSender(&buf)
 	err := s.Send(context.Background(), Message{
 		Tokens: []string{"tok1"},
 		Title:  "Hi",
@@ -31,7 +31,7 @@ func TestLogSenderSuccess(t *testing.T) {
 
 func TestLogSenderRedactsTokenAndBody(t *testing.T) {
 	var buf bytes.Buffer
-	s := NewLogSender(&buf)
+	s := newLogSender(&buf)
 	tok := "device-token-abcdefghijklmnopqrst"
 	err := s.Send(context.Background(), Message{
 		Tokens: []string{tok},
@@ -60,7 +60,7 @@ func TestNewLogSenderForEnvRefusesProductionAndStaging(t *testing.T) {
 }
 
 func TestLogSenderValidation(t *testing.T) {
-	s := NewLogSender(nil)
+	s := newLogSender(nil)
 	if err := s.Send(context.Background(), Message{}); err == nil {
 		t.Fatal("expected validation error")
 	}

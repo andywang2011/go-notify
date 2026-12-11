@@ -12,7 +12,7 @@ import (
 )
 
 func TestNewLogMailerNilWriter(t *testing.T) {
-	m := NewLogMailer(nil)
+	m := newLogMailer(nil)
 	if err := m.Send(context.Background(), Message{
 		From:     "dev@localhost",
 		To:       []string{"a@b.c"},
@@ -24,7 +24,7 @@ func TestNewLogMailerNilWriter(t *testing.T) {
 }
 
 func TestLogMailerValidation(t *testing.T) {
-	m := NewLogMailer(io.Discard)
+	m := newLogMailer(io.Discard)
 	if err := m.Send(context.Background(), Message{}); err == nil {
 		t.Fatal("expected validation error")
 	}
@@ -32,7 +32,7 @@ func TestLogMailerValidation(t *testing.T) {
 
 func TestLogMailerRedactsSecrets(t *testing.T) {
 	var buf bytes.Buffer
-	m := NewLogMailer(&buf)
+	m := newLogMailer(&buf)
 	err := m.Send(context.Background(), Message{
 		From:     "a@b.c",
 		To:       []string{"ada@example.com"},
@@ -66,7 +66,7 @@ func TestNewLogMailerForEnvRefusesProductionAndStaging(t *testing.T) {
 
 func TestLogMailerContextDone(t *testing.T) {
 	var buf bytes.Buffer
-	m := NewLogMailer(&buf)
+	m := newLogMailer(&buf)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	if err := m.Send(ctx, Message{

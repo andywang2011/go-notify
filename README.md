@@ -14,10 +14,14 @@ go get github.com/andywang2011/go-notify@v0.1.0
 
 ```go
 buf := &bytes.Buffer{}
+logSink, err := notify.NewLogChannelForEnv(buf, "development", false)
+if err != nil {
+	panic(err)
+}
 ch := notify.NewFailover(
-	notify.NewLogChannel(buf),
+	logSink,
 )
-err := ch.Send(context.Background(), notify.Message{
+err = ch.Send(context.Background(), notify.Message{
 	To:     "+15551234567",
 	Body:   "hello",
 	Locale: "en-US",
