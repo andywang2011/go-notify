@@ -2,6 +2,7 @@ package push
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 )
 
@@ -24,7 +25,28 @@ type Message struct {
 	Data map[string]string
 	// Platform hints the target stack: "android", "ios", or empty for provider default.
 	Platform string
+	// IdempotencyKey is a caller-supplied key. When set, FCM copies it to
+	// android.collapse_key and apns.headers.apns-collapse-id, and APNs copies it
+	// to the apns-collapse-id header. Longer than 64 bytes is rejected.
+	IdempotencyKey string
 }
+
+// PartialError is returned when at least one device token was accepted and a later token failed.
+// Accepted lists those tokens. The error does not wrap notify.ErrNotAccepted, so a failover
+// channel must not send the notification again. Error text does not include the token values.
+type PartialError struct {
+	Accepted []string
+	Err      error
+}
+
+func (e *PartialError) Error() string {
+	if e == nil {
+		return "push: partial send"
+	}
+	return fmt.Sprintf("push: accepted %d token(s) before failure: %v", len(e.Accepted), e.Err)
+}
+
+func (e *PartialError) Unwrap() error { return e.Err }
 
 func validateMessage(msg Message) error {
 	if len(msg.Tokens) == 0 {

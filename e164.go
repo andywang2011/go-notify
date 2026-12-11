@@ -3,7 +3,6 @@ package notify
 import (
 	"errors"
 	"strings"
-	"unicode"
 )
 
 // ErrInvalidE164 is returned when a phone number is not basic E.164.
@@ -23,7 +22,7 @@ func ValidateE164(phone string) error {
 		return ErrInvalidE164
 	}
 	for i, r := range s {
-		if !unicode.IsDigit(r) {
+		if r < '0' || r > '9' {
 			return ErrInvalidE164
 		}
 		if i == 0 && r == '0' {

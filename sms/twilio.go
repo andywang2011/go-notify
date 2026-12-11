@@ -67,7 +67,7 @@ func (s *twilioSender) Send(ctx context.Context, msg Message) error {
 
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return fmt.Errorf("twilio api error: status %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
+		return fmt.Errorf("twilio api error: status %d: code %s", resp.StatusCode, twilioVendorCode(body))
 	}
 
 	var parsed struct {
@@ -81,4 +81,24 @@ func (s *twilioSender) Send(ctx context.Context, msg Message) error {
 		return errors.New("twilio response missing message sid")
 	}
 	return nil
+}
+
+// twilioVendorCode keeps Twilio's numeric error code and drops the message text.
+func twilioVendorCode(body []byte) string {
+	var parsed struct {
+		Code json.RawMessage `json:"code"`
+	}
+	if err := json.Unmarshal(body, &parsed); err != nil || len(parsed.Code) == 0 {
+		return "unknown"
+	}
+	code := strings.Trim(string(parsed.Code), `"`)
+	for _, r := range code {
+		if r < '0' || r > '9' {
+			return "unknown"
+		}
+	}
+	if code == "" {
+		return "unknown"
+	}
+	return code
 }

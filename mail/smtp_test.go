@@ -104,6 +104,84 @@ func TestSendContextCanceled(t *testing.T) {
 	}
 }
 
+// TestDeliverReturnsWhenPeerAcceptsAndStaysSilent covers a peer that completes
+// the TCP handshake and then never sends the 220 banner. The caller's deadline
+// must unblock Send; the handler must not sit in the banner read.
+func TestDeliverReturnsWhenPeerAcceptsAndStaysSilent(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	accepted := make(chan struct{})
+	go func() {
+		c, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		defer c.Close()
+		close(accepted)
+		time.Sleep(30 * time.Second)
+	}()
+	addr := ln.Addr().(*net.TCPAddr)
+	m, err := NewSMTP(Config{
+		Host:    addr.IP.String(),
+		Port:    addr.Port,
+		From:    "a@b.c",
+		TLS:     false,
+		Timeout: time.Second,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		done <- m.Send(ctx, Message{To: []string{"ada@example.com"}, Subject: "s", TextBody: "b"})
+	}()
+	select {
+	case <-accepted:
+	case <-time.After(time.Second):
+		t.Fatal("server was not dialed")
+	}
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("expected error after context deadline")
+		}
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("err = %v, want context.DeadlineExceeded", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("Send blocked after dial despite canceled context")
+	}
+}
+
+func TestSendFailsWhenUsernameSetAndServerOmitsAUTH(t *testing.T) {
+	srv := newFakeSMTPServerOpts(t, false, false)
+	defer srv.Close()
+
+	cfg := validSMTPConfig()
+	cfg.Host = srv.host
+	cfg.Port = srv.port
+	cfg.Username = "user"
+	cfg.Password = "pass"
+	m, err := NewSMTP(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = m.Send(context.Background(), Message{
+		To:       []string{"ada@example.com"},
+		Subject:  "s",
+		TextBody: "secret-body",
+	})
+	srv.waitDone(t)
+	if err == nil || !errors.Is(err, ErrAUTHRequired) || srv.data || strings.Contains(srv.body, "secret-body") {
+		t.Fatalf("mail sent without AUTH: err=%v data=%v body=%q", err, srv.data, srv.body)
+	}
+}
+
 func TestSendViaFakeSMTPServer(t *testing.T) {
 	srv := newFakeSMTPServer(t)
 	defer srv.Close()
@@ -272,7 +350,7 @@ func TestSendAcceptsCleanHeaders(t *testing.T) {
 
 func TestLogMailer(t *testing.T) {
 	var buf bytes.Buffer
-	m := NewLogMailer(&buf)
+	m := newLogMailer(&buf)
 	err := m.Send(context.Background(), Message{
 		From:     "dev@localhost",
 		To:       []string{"a@example.com"},
@@ -282,8 +360,12 @@ func TestLogMailer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(buf.String(), `"Subject":"dev"`) {
-		t.Fatalf("unexpected log: %s", buf.String())
+	out := buf.String()
+	if strings.Contains(out, "log me") || strings.Contains(out, `"Subject":"dev"`) {
+		t.Fatalf("log leaked: %s", out)
+	}
+	if !strings.Contains(out, "***") {
+		t.Fatalf("unexpected log: %s", out)
 	}
 }
 
@@ -311,16 +393,24 @@ type fakeSMTPServer struct {
 	authed   bool
 	// offerStartTLS makes the server advertise STARTTLS and then abort the handshake.
 	offerStartTLS bool
+	// offerAuth makes the server advertise AUTH. Existing servers default this to true.
+	offerAuth bool
+	data      bool
 }
 
 func newFakeSMTPServer(t *testing.T) *fakeSMTPServer {
 	t.Helper()
-	return newFakeSMTPServerWith(t, false)
+	return newFakeSMTPServerOpts(t, false, true)
 }
 
 // newFakeSMTPServerWith starts a fake server; when offerStartTLS is true it advertises
 // STARTTLS and drops the connection after the 220 reply so the client handshake fails.
 func newFakeSMTPServerWith(t *testing.T, offerStartTLS bool) *fakeSMTPServer {
+	t.Helper()
+	return newFakeSMTPServerOpts(t, offerStartTLS, true)
+}
+
+func newFakeSMTPServerOpts(t *testing.T, offerStartTLS, offerAuth bool) *fakeSMTPServer {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -328,12 +418,12 @@ func newFakeSMTPServerWith(t *testing.T, offerStartTLS bool) *fakeSMTPServer {
 	}
 	addr := ln.Addr().(*net.TCPAddr)
 	s := &fakeSMTPServer{
-		ln:   ln,
-		host: addr.IP.String(),
-		port: addr.Port,
-		done: make(chan struct{}),
-
+		ln:            ln,
+		host:          addr.IP.String(),
+		port:          addr.Port,
+		done:          make(chan struct{}),
 		offerStartTLS: offerStartTLS,
+		offerAuth:     offerAuth,
 	}
 	go s.serve()
 	return s
@@ -389,7 +479,9 @@ func (s *fakeSMTPServer) serve() {
 			if s.offerStartTLS {
 				writeLine("250-STARTTLS")
 			}
-			writeLine("250-AUTH PLAIN")
+			if s.offerAuth {
+				writeLine("250-AUTH PLAIN")
+			}
 			writeLine("250 OK")
 		case strings.HasPrefix(upper, "STARTTLS"):
 			if s.offerStartTLS {
@@ -410,6 +502,7 @@ func (s *fakeSMTPServer) serve() {
 			s.rcptTo = append(s.rcptTo, rcpt)
 			writeLine("250 OK")
 		case upper == "DATA":
+			s.data = true
 			writeLine("354 End data with <CR><LF>.<CR><LF>")
 			var body strings.Builder
 			for {

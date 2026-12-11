@@ -17,7 +17,7 @@ func TestAPNsConfigValidate(t *testing.T) {
 		t.Fatal("expected error")
 	}
 	cfg := APNsConfig{
-		KeyID: "K", TeamID: "T", BundleID: "com.app",
+		BundleID:      "com.app",
 		TokenProvider: staticToken("jwt"),
 	}
 	if err := cfg.Validate(); err != nil {

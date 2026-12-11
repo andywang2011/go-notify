@@ -3,11 +3,14 @@ package push
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/andywang2011/go-notify"
 )
 
 type staticToken string
@@ -87,6 +90,125 @@ func TestFCMSendHTTPError(t *testing.T) {
 	err = sender.Send(context.Background(), Message{Tokens: []string{"x"}, Title: "t"})
 	if err == nil || !strings.Contains(err.Error(), "400") {
 		t.Fatalf("Send() = %v", err)
+	}
+}
+
+func TestFCMPartialFailureReportsAcceptedTokens(t *testing.T) {
+	var n int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		n++
+		if n == 1 {
+			w.WriteHeader(http.StatusOK)
+			_, _ = io.WriteString(w, `{}`)
+			return
+		}
+		w.WriteHeader(http.StatusInternalServerError)
+		_, _ = io.WriteString(w, `{"error":{"status":"INTERNAL","message":"secret-body-text"}}`)
+	}))
+	t.Cleanup(srv.Close)
+	sender, err := NewFCM(FCMConfig{
+		ProjectID: "proj", TokenProvider: staticToken("ya29"), BaseURL: srv.URL, HTTPClient: srv.Client(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = sender.Send(context.Background(), Message{
+		Tokens: []string{"tok-a", "tok-b"}, Title: "t", Body: "b",
+	})
+	var partial *PartialError
+	if !errors.As(err, &partial) {
+		t.Fatalf("got %v", err)
+	}
+	if len(partial.Accepted) != 1 || partial.Accepted[0] != "tok-a" {
+		t.Fatalf("accepted = %#v", partial.Accepted)
+	}
+	if errors.Is(err, notify.ErrNotAccepted) {
+		t.Fatal("partial accept must not be treated as not accepted")
+	}
+	if strings.Contains(err.Error(), "secret-body-text") || strings.Contains(err.Error(), "tok-a") {
+		t.Fatalf("error leaked: %v", err)
+	}
+	if !strings.Contains(err.Error(), "500") || !strings.Contains(err.Error(), "INTERNAL") {
+		t.Fatalf("error should keep status and vendor code, got %v", err)
+	}
+}
+
+func TestFCMFirstFailureIsNotAccepted(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+		_, _ = io.WriteString(w, `{"error":{"status":"INTERNAL","message":"secret-body-text"}}`)
+	}))
+	t.Cleanup(srv.Close)
+	sender, err := NewFCM(FCMConfig{
+		ProjectID: "proj", TokenProvider: staticToken("ya29"), BaseURL: srv.URL, HTTPClient: srv.Client(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = sender.Send(context.Background(), Message{Tokens: []string{"tok-a"}, Title: "t", Body: "b"})
+	if !errors.Is(err, notify.ErrNotAccepted) {
+		t.Fatalf("got %v", err)
+	}
+	if strings.Contains(err.Error(), "secret-body-text") {
+		t.Fatalf("error leaked body: %v", err)
+	}
+}
+
+func TestFCMWritesIdempotencyKey(t *testing.T) {
+	var got map[string]interface{}
+	var n int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n++
+		b, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(b, &got)
+		w.WriteHeader(http.StatusOK)
+		_, _ = io.WriteString(w, `{}`)
+	}))
+	t.Cleanup(srv.Close)
+	sender, err := NewFCM(FCMConfig{
+		ProjectID: "proj", TokenProvider: staticToken("ya29"), BaseURL: srv.URL, HTTPClient: srv.Client(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = sender.Send(context.Background(), Message{
+		Tokens: []string{"tok-a"}, Title: "t", Body: "b", IdempotencyKey: "idem-1", Platform: PlatformAndroid,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	msg, _ := got["message"].(map[string]interface{})
+	android, _ := msg["android"].(map[string]interface{})
+	if android["collapse_key"] != "idem-1" || android["priority"] != "HIGH" {
+		t.Fatalf("android = %#v", android)
+	}
+	apns, _ := msg["apns"].(map[string]interface{})
+	headers, _ := apns["headers"].(map[string]interface{})
+	if headers["apns-collapse-id"] != "idem-1" {
+		t.Fatalf("apns = %#v", apns)
+	}
+	if n != 1 {
+		t.Fatalf("requests = %d", n)
+	}
+}
+
+func TestFCMRejectsLongIdempotencyKey(t *testing.T) {
+	var n int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		n++
+		w.WriteHeader(http.StatusOK)
+	}))
+	t.Cleanup(srv.Close)
+	sender, err := NewFCM(FCMConfig{
+		ProjectID: "proj", TokenProvider: staticToken("ya29"), BaseURL: srv.URL, HTTPClient: srv.Client(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := strings.Repeat("k", 65)
+	err = sender.Send(context.Background(), Message{Tokens: []string{"tok-a"}, Title: "t", IdempotencyKey: key})
+	if err == nil || n != 0 {
+		t.Fatalf("err=%v requests=%d", err, n)
 	}
 }
 

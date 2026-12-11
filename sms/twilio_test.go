@@ -81,6 +81,32 @@ func TestTwilioSendAPIError(t *testing.T) {
 	}
 }
 
+func TestTwilioErrorOmitsUpstreamBody(t *testing.T) {
+	const phone = "+15551230000"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = io.WriteString(w, `{"code":21211,"message":"bad to `+phone+` code 654321"}`)
+	}))
+	t.Cleanup(srv.Close)
+	sender, err := NewTwilio(TwilioConfig{
+		AccountSID: "AC123", AuthToken: "tok", From: "+100", BaseURL: srv.URL,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = sender.Send(context.Background(), Message{To: phone, Body: "654321"})
+	if err == nil {
+		t.Fatal("expected error")
+	}
+	msg := err.Error()
+	if strings.Contains(msg, phone) || strings.Contains(msg, "654321") || strings.Contains(msg, "bad to") {
+		t.Fatalf("twilio error echoed upstream body: %v", err)
+	}
+	if !strings.Contains(msg, "400") || !strings.Contains(msg, "21211") {
+		t.Fatalf("error should keep status and vendor code, got %v", err)
+	}
+}
+
 func TestTwilioSendValidation(t *testing.T) {
 	sender, err := NewTwilio(TwilioConfig{AccountSID: "a", AuthToken: "b", From: "c"})
 	if err != nil {

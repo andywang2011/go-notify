@@ -3,14 +3,18 @@ package mail
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"crypto/tls"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"mime"
 	"mime/quotedprintable"
 	"net"
+	netmail "net/mail"
 	"net/smtp"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -22,6 +26,9 @@ var (
 	ErrSTARTTLSRequired = errors.New("mail: STARTTLS required but not offered by server")
 	// ErrHeaderInjection is returned when an address, subject, or header contains CR or LF.
 	ErrHeaderInjection = errors.New("mail: header injection detected")
+	// ErrAUTHRequired is returned when Username is set and the server does not advertise AUTH.
+	// The message is not submitted.
+	ErrAUTHRequired = errors.New("mail: SMTP AUTH required but not offered by server")
 )
 
 // sendMailFunc sends a raw RFC 822 message; injected in tests via NewSMTPWithSendMail.
@@ -84,6 +91,13 @@ func (m *smtpMailer) deliver(ctx context.Context, addr string, auth smtp.Auth, f
 		return fmt.Errorf("mail: smtp dial: %w", err)
 	}
 	defer conn.Close()
+	// Bound banner and later SMTP IO. DialContext only covers the handshake.
+	if err := conn.SetDeadline(time.Now().Add(timeoutFromContext(ctx, m.cfg.Timeout))); err != nil {
+		return fmt.Errorf("mail: smtp deadline: %w", err)
+	}
+	// Cancellation closes the socket so a blocked banner read returns.
+	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
+	defer stop()
 
 	var client *smtp.Client
 	portStr := addr[strings.LastIndex(addr, ":")+1:]
@@ -92,16 +106,16 @@ func (m *smtpMailer) deliver(ctx context.Context, addr string, auth smtp.Auth, f
 	if useImplicitTLS {
 		tlsConn := tls.Client(conn, &tls.Config{ServerName: host})
 		if err := tlsConn.HandshakeContext(ctx); err != nil {
-			return fmt.Errorf("mail: tls handshake: %w", err)
+			return annotateSMTP(ctx, "mail: tls handshake", err)
 		}
 		client, err = smtp.NewClient(tlsConn, host)
 		if err != nil {
-			return fmt.Errorf("mail: smtp client: %w", err)
+			return annotateSMTP(ctx, "mail: smtp client", err)
 		}
 	} else {
 		client, err = smtp.NewClient(conn, host)
 		if err != nil {
-			return fmt.Errorf("mail: smtp client: %w", err)
+			return annotateSMTP(ctx, "mail: smtp client", err)
 		}
 	}
 
@@ -112,37 +126,70 @@ func (m *smtpMailer) deliver(ctx context.Context, addr string, auth smtp.Auth, f
 			return ErrSTARTTLSRequired
 		}
 		if err := client.StartTLS(&tls.Config{ServerName: host}); err != nil {
-			return fmt.Errorf("mail: starttls: %w", err)
+			return annotateSMTP(ctx, "mail: starttls", err)
 		}
 	}
 
 	if auth != nil {
-		if ok, _ := client.Extension("AUTH"); ok {
-			if err := client.Auth(auth); err != nil {
-				return fmt.Errorf("mail: smtp auth: %w", err)
-			}
+		ok, _ := client.Extension("AUTH")
+		if !ok {
+			return ErrAUTHRequired
+		}
+		if err := client.Auth(auth); err != nil {
+			return annotateSMTP(ctx, "mail: smtp auth", err)
 		}
 	}
 
 	if err := client.Mail(from); err != nil {
-		return fmt.Errorf("mail: mail from: %w", err)
+		return annotateSMTP(ctx, "mail: mail from", err)
 	}
 	for _, rcpt := range to {
 		if err := client.Rcpt(rcpt); err != nil {
-			return fmt.Errorf("mail: rcpt to: %w", err)
+			return annotateSMTP(ctx, "mail: rcpt to", err)
 		}
 	}
 	w, err := client.Data()
 	if err != nil {
-		return fmt.Errorf("mail: data: %w", err)
+		return annotateSMTP(ctx, "mail: data", err)
 	}
 	if _, err := w.Write(raw); err != nil {
-		return fmt.Errorf("mail: write body: %w", err)
+		return annotateSMTP(ctx, "mail: write body", err)
 	}
 	if err := w.Close(); err != nil {
-		return fmt.Errorf("mail: close data: %w", err)
+		return annotateSMTP(ctx, "mail: close data", err)
 	}
-	return client.Quit()
+	if err := client.Quit(); err != nil {
+		return annotateSMTP(ctx, "mail: quit", err)
+	}
+	return nil
+}
+
+// annotateSMTP prefers ctx.Err() when the context ended the SMTP session.
+// A socket deadline can fire a moment before the context timer.
+func annotateSMTP(ctx context.Context, prefix string, err error) error {
+	if err == nil {
+		return nil
+	}
+	if ctx.Err() != nil {
+		return fmt.Errorf("%s: %w", prefix, ctx.Err())
+	}
+	var ne net.Error
+	if errors.As(err, &ne) && ne.Timeout() {
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("%s: %w", prefix, ctx.Err())
+		case <-time.After(50 * time.Millisecond):
+		}
+		if ctx.Err() != nil {
+			return fmt.Errorf("%s: %w", prefix, ctx.Err())
+		}
+	}
+	select {
+	case <-ctx.Done():
+		return fmt.Errorf("%s: %w", prefix, ctx.Err())
+	default:
+		return fmt.Errorf("%s: %w", prefix, err)
+	}
 }
 
 func validateMessage(msg Message, from string) error {
@@ -201,6 +248,32 @@ func rejectHeaderName(name string) error {
 	return nil
 }
 
+var plainIDLeft = regexp.MustCompile(`^[A-Za-z0-9._-]{1,128}$`)
+
+// messageIDFor builds a stable Message-ID. Keys with other characters are hashed.
+func messageIDFor(from, key string) string {
+	if !plainIDLeft.MatchString(key) {
+		sum := sha256.Sum256([]byte(key))
+		key = hex.EncodeToString(sum[:16])
+	}
+	domain := "localhost"
+	if addr, err := netmail.ParseAddress(from); err == nil {
+		if _, after, ok := strings.Cut(addr.Address, "@"); ok && after != "" {
+			domain = after
+		}
+	}
+	return "<" + key + "@" + domain + ">"
+}
+
+func hasHeader(headers map[string]string, name string) bool {
+	for k := range headers {
+		if strings.EqualFold(k, name) {
+			return true
+		}
+	}
+	return false
+}
+
 func buildRawMessage(from string, msg Message) ([]byte, error) {
 	var buf bytes.Buffer
 	writeHeader := func(k, v string) {
@@ -212,6 +285,10 @@ func buildRawMessage(from string, msg Message) ([]byte, error) {
 	writeHeader("Subject", mime.QEncoding.Encode("utf-8", msg.Subject))
 	writeHeader("MIME-Version", "1.0")
 	writeHeader("Date", time.Now().UTC().Format(time.RFC1123Z))
+
+	if msg.IdempotencyKey != "" && !hasHeader(msg.Headers, "Message-ID") {
+		writeHeader("Message-ID", messageIDFor(from, msg.IdempotencyKey))
+	}
 
 	for k, v := range msg.Headers {
 		if k == "" {

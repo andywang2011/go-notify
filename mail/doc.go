@@ -7,6 +7,11 @@
 //   - Constructors return Mailer (client_iface.go) for mocks and dependency injection.
 //   - Use ConfigDefault() for SMTP tuning defaults; credentials still come from the caller.
 //   - Send accepts context.Context for dial and IO deadlines.
+//   - When Username is set, the server must advertise AUTH. Otherwise Send
+//     returns ErrAUTHRequired and does not submit the message.
 //
-// Use NewSMTP for production delivery and NewLogMailer for local development.
+// Use NewSMTP for production delivery and NewLogMailerForEnv for local development.
+// The log mailer redacts subject, bodies, and headers. Do not attach it to stdout
+// or a log collector. NewLogMailerForEnv refuses env "production" and "staging"
+// unless allowInProduction is set.
 package mail

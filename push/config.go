@@ -47,11 +47,9 @@ func (c FCMConfig) resolvedBaseURL() string {
 }
 
 // APNsConfig holds Apple Push Notification service token-based (.p8) settings.
+// The provider JWT (signed with the .p8 key, key id and team id) comes from
+// TokenProvider; this package does not sign it.
 type APNsConfig struct {
-	// KeyID is the APNs auth key identifier (required).
-	KeyID string
-	// TeamID is the Apple Developer Team ID (required).
-	TeamID string
 	// BundleID is the app's bundle identifier used as apns-topic (required).
 	BundleID string
 	// TokenProvider supplies JWT bearer tokens for APNs (required).
@@ -66,12 +64,6 @@ type APNsConfig struct {
 
 // Validate checks required APNs fields.
 func (c APNsConfig) Validate() error {
-	if strings.TrimSpace(c.KeyID) == "" {
-		return errors.New("apns key id is not set")
-	}
-	if strings.TrimSpace(c.TeamID) == "" {
-		return errors.New("apns team id is not set")
-	}
 	if strings.TrimSpace(c.BundleID) == "" {
 		return errors.New("apns bundle id is not set")
 	}
