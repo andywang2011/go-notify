@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** `push.APNsConfig` no longer has `KeyID` and `TeamID`; they were required but never used (P2 B99).
+
 ### Security
 
 - SMS senders require E.164 digits before calling the provider; `ValidateE164` accepts ASCII digits only (SEC-007).

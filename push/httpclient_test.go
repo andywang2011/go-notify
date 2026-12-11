@@ -26,7 +26,7 @@ func TestNew_DefaultHTTPClientHasTimeout(t *testing.T) {
 	}
 	assertTimeout(t, "fcm", fcm.(*fcmSender).client)
 
-	apns, err := NewAPNs(APNsConfig{KeyID: "K", TeamID: "T", BundleID: "b", TokenProvider: staticToken("t")})
+	apns, err := NewAPNs(APNsConfig{BundleID: "b", TokenProvider: staticToken("t")})
 	if err != nil {
 		t.Fatal(err)
 	}

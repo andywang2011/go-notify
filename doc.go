@@ -14,5 +14,4 @@
 //     collector. New*ForEnv refuses env "production" and "staging" unless
 //     allowInProduction is set.
 //   - Heavy vendor SDKs are not required; providers use stdlib net/http or net/smtp.
-//   - go-sms / go-mail / go-push remain available during migration.
 package notify

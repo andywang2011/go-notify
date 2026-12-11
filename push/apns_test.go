@@ -35,8 +35,6 @@ func TestAPNsSendSuccess(t *testing.T) {
 	t.Cleanup(srv.Close)
 
 	sender, err := NewAPNs(APNsConfig{
-		KeyID:         "KEY",
-		TeamID:        "TEAM",
 		BundleID:      "com.example.app",
 		TokenProvider: staticToken("signed-jwt"),
 		BaseURL:       srv.URL,
@@ -73,7 +71,7 @@ func TestAPNsErrorOmitsDeviceTokenAndBody(t *testing.T) {
 		return nil, &url.Error{Op: r.Method, URL: r.URL.String(), Err: context.DeadlineExceeded}
 	})
 	sender, err := NewAPNs(APNsConfig{
-		KeyID: "K", TeamID: "T", BundleID: "app.demo",
+		BundleID:      "app.demo",
 		TokenProvider: staticToken("jwt"),
 		BaseURL:       "https://api.push.apple.com",
 		HTTPClient:    doer,
@@ -104,7 +102,7 @@ func TestAPNsAPIErrorKeepsReasonNotBody(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 	sender, err := NewAPNs(APNsConfig{
-		KeyID: "K", TeamID: "T", BundleID: "app.demo",
+		BundleID:      "app.demo",
 		TokenProvider: staticToken("jwt"),
 		BaseURL:       srv.URL,
 		HTTPClient:    srv.Client(),
@@ -137,7 +135,7 @@ func TestAPNsWritesIdempotencyKey(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 	sender, err := NewAPNs(APNsConfig{
-		KeyID: "K", TeamID: "T", BundleID: "app.demo",
+		BundleID:      "app.demo",
 		TokenProvider: staticToken("jwt"),
 		BaseURL:       srv.URL,
 		HTTPClient:    srv.Client(),
@@ -169,7 +167,7 @@ func TestAPNsPartialFailureReportsAcceptedTokens(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 	sender, err := NewAPNs(APNsConfig{
-		KeyID: "K", TeamID: "T", BundleID: "app.demo",
+		BundleID:      "app.demo",
 		TokenProvider: staticToken("jwt"),
 		BaseURL:       srv.URL,
 		HTTPClient:    srv.Client(),
@@ -198,7 +196,7 @@ func TestAPNsSendHTTPError(t *testing.T) {
 	t.Cleanup(srv.Close)
 
 	sender, err := NewAPNs(APNsConfig{
-		KeyID: "K", TeamID: "T", BundleID: "com.app",
+		BundleID:      "com.app",
 		TokenProvider: staticToken("jwt"),
 		BaseURL:       srv.URL,
 		HTTPClient:    srv.Client(),
