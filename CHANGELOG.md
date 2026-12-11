@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `mail.AsChannel`, `sms.AsChannel`, `push.AsChannel` adapt each sender to `notify.Channel`. Failover moves on only for errors wrapping `notify.ErrNotAccepted`.
+
 ### Changed
 
 - **Breaking:** `push.APNsConfig` no longer has `KeyID` and `TeamID`; they were required but never used (P2 B99).
