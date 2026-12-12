@@ -2,18 +2,16 @@ package sms
 
 import (
 	"context"
-	"crypto/hmac"
-	"crypto/sha1"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
-	"sort"
 	"strings"
 	"time"
+
+	"github.com/andywang2011/go-aliyun/signer"
 )
 
 type aliyunSender struct {
@@ -78,7 +76,7 @@ func (s *aliyunSender) Send(ctx context.Context, msg Message) error {
 		params["TemplateParam"] = string(b)
 	}
 
-	signature, err := signAliyunParams(http.MethodPost, params, s.accessKeySecret)
+	signature, err := signer.SignRPC(http.MethodPost, params, s.accessKeySecret)
 	if err != nil {
 		return err
 	}
@@ -139,40 +137,4 @@ func endpointHost(endpoint string) string {
 		return "unknown"
 	}
 	return u.Host
-}
-
-func signAliyunParams(method string, params map[string]string, secret string) (string, error) {
-	keys := make([]string, 0, len(params))
-	for k := range params {
-		if k == "Signature" {
-			continue
-		}
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-
-	var canonical strings.Builder
-	for i, k := range keys {
-		if i > 0 {
-			canonical.WriteByte('&')
-		}
-		canonical.WriteString(percentEncode(k))
-		canonical.WriteByte('=')
-		canonical.WriteString(percentEncode(params[k]))
-	}
-
-	stringToSign := method + "&" + percentEncode("/") + "&" + percentEncode(canonical.String())
-	mac := hmac.New(sha1.New, []byte(secret+"&"))
-	if _, err := mac.Write([]byte(stringToSign)); err != nil {
-		return "", fmt.Errorf("aliyun sign: %w", err)
-	}
-	return base64.StdEncoding.EncodeToString(mac.Sum(nil)), nil
-}
-
-func percentEncode(s string) string {
-	encoded := url.QueryEscape(s)
-	encoded = strings.ReplaceAll(encoded, "+", "%20")
-	encoded = strings.ReplaceAll(encoded, "*", "%2A")
-	encoded = strings.ReplaceAll(encoded, "%7E", "~")
-	return encoded
 }

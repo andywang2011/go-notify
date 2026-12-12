@@ -209,14 +209,3 @@ func TestAliyunTransportErrorOmitsPhoneAndOTP(t *testing.T) {
 type roundTripFunc func(*http.Request) (*http.Response, error)
 
 func (f roundTripFunc) Do(r *http.Request) (*http.Response, error) { return f(r) }
-
-func TestSignAliyunParams(t *testing.T) {
-	sig, err := signAliyunParams(http.MethodPost, map[string]string{
-		"AccessKeyId": "testid",
-		"Action":      "SendSms",
-		"Format":      "JSON",
-	}, "secret")
-	if err != nil || sig == "" {
-		t.Fatalf("signAliyunParams() = %q, %v", sig, err)
-	}
-}

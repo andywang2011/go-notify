@@ -8,7 +8,7 @@ import (
 )
 
 // S-074: a log sink can only be built through the environment-gated constructor.
-func TestS074_NoUngatedLogSinkConstructors(t *testing.T) {
+func TestNoUngatedLogSinkConstructors(t *testing.T) {
 	for file, banned := range map[string]string{
 		"log_channel.go":     "NewLogChannel",
 		"mail/log_mailer.go": "NewLogMailer",

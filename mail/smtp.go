@@ -104,7 +104,7 @@ func (m *smtpMailer) deliver(ctx context.Context, addr string, auth smtp.Auth, f
 	port, _ := strconv.Atoi(portStr)
 	useImplicitTLS := m.cfg.TLS && port == 465
 	if useImplicitTLS {
-		tlsConn := tls.Client(conn, &tls.Config{ServerName: host})
+		tlsConn := tls.Client(conn, &tls.Config{MinVersion: tls.VersionTLS12, ServerName: host})
 		if err := tlsConn.HandshakeContext(ctx); err != nil {
 			return annotateSMTP(ctx, "mail: tls handshake", err)
 		}
@@ -125,7 +125,7 @@ func (m *smtpMailer) deliver(ctx context.Context, addr string, auth smtp.Auth, f
 		if ok, _ := client.Extension("STARTTLS"); !ok {
 			return ErrSTARTTLSRequired
 		}
-		if err := client.StartTLS(&tls.Config{ServerName: host}); err != nil {
+		if err := client.StartTLS(&tls.Config{MinVersion: tls.VersionTLS12, ServerName: host}); err != nil {
 			return annotateSMTP(ctx, "mail: starttls", err)
 		}
 	}

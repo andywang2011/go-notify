@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-12
+
+### Changed
+
+- Aliyun SMS signing now uses `github.com/andywang2011/go-aliyun/signer` (`SignRPC`) instead of a private copy. This adds go-notify's first go-* dependency (the signer module has no dependencies of its own); run `go get github.com/andywang2011/go-aliyun/signer@<tag>` once the signer tag exists. An empty AccessKey secret is now rejected before the request is sent.
+- `go` directive raised to 1.27.5; `s074_constructors_test.go` renamed `constructors_test.go`.
+
+### Security
+
+- SMTP implicit-TLS and STARTTLS connections set `MinVersion: TLS 1.2` explicitly.
+
+### Added
+
+- CI workflow (vet, race tests, staticcheck, blocking govulncheck, README check), lint and secret-scan config, and AI agent scaffolding (CLAUDE.md, AGENTS.md, .claude skill, .cursor rule).
+
 ## [0.2.0] - 2026-12-11
 
 ### Added
