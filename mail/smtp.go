@@ -90,7 +90,7 @@ func (m *smtpMailer) deliver(ctx context.Context, addr string, auth smtp.Auth, f
 	if err != nil {
 		return fmt.Errorf("mail: smtp dial: %w", err)
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 	// Bound banner and later SMTP IO. DialContext only covers the handshake.
 	if err := conn.SetDeadline(time.Now().Add(timeoutFromContext(ctx, m.cfg.Timeout))); err != nil {
 		return fmt.Errorf("mail: smtp deadline: %w", err)

@@ -27,7 +27,7 @@ func TestS113_MessageIDFollowsIdempotencyKey(t *testing.T) {
 	if got := messageID(t, withKey); got != "<order-7@example.com>" {
 		t.Fatalf("Message-ID = %q", got)
 	}
-	withKey.IdempotencyKey = "订单 7 <x>\r\n"
+	withKey.IdempotencyKey = "\u8ba2\u5355 7 <x>\r\n" // non-ASCII input (Chinese for "order")
 	got := messageID(t, withKey)
 	if got != messageID(t, withKey) || !strings.HasSuffix(got, "@example.com>") || strings.ContainsAny(got[1:len(got)-1], "<> \r\n") {
 		t.Fatalf("unsafe key must be hashed into a stable id, got %q", got)
