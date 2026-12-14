@@ -14,10 +14,13 @@ import (
 	"net"
 	netmail "net/mail"
 	"net/smtp"
+	"net/textproto"
 	"regexp"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/andywang2011/go-notify/internal/accept"
 )
 
 var (
@@ -88,7 +91,7 @@ func (m *smtpMailer) deliver(ctx context.Context, addr string, auth smtp.Auth, f
 	dialer := &net.Dialer{Timeout: timeoutFromContext(ctx, m.cfg.Timeout)}
 	conn, err := dialer.DialContext(ctx, "tcp", addr)
 	if err != nil {
-		return fmt.Errorf("mail: smtp dial: %w", err)
+		return accept.Rejected(fmt.Errorf("mail: smtp dial: %w", err))
 	}
 	defer func() { _ = conn.Close() }()
 	// Bound banner and later SMTP IO. DialContext only covers the handshake.
@@ -106,16 +109,16 @@ func (m *smtpMailer) deliver(ctx context.Context, addr string, auth smtp.Auth, f
 	if useImplicitTLS {
 		tlsConn := tls.Client(conn, &tls.Config{MinVersion: tls.VersionTLS12, ServerName: host})
 		if err := tlsConn.HandshakeContext(ctx); err != nil {
-			return annotateSMTP(ctx, "mail: tls handshake", err)
+			return accept.Rejected(annotateSMTP(ctx, "mail: tls handshake", err))
 		}
 		client, err = smtp.NewClient(tlsConn, host)
 		if err != nil {
-			return annotateSMTP(ctx, "mail: smtp client", err)
+			return accept.Rejected(annotateSMTP(ctx, "mail: smtp client", err))
 		}
 	} else {
 		client, err = smtp.NewClient(conn, host)
 		if err != nil {
-			return annotateSMTP(ctx, "mail: smtp client", err)
+			return accept.Rejected(annotateSMTP(ctx, "mail: smtp client", err))
 		}
 	}
 
@@ -123,20 +126,20 @@ func (m *smtpMailer) deliver(ctx context.Context, addr string, auth smtp.Auth, f
 
 	if m.cfg.TLS && !useImplicitTLS {
 		if ok, _ := client.Extension("STARTTLS"); !ok {
-			return ErrSTARTTLSRequired
+			return accept.Rejected(ErrSTARTTLSRequired)
 		}
 		if err := client.StartTLS(&tls.Config{MinVersion: tls.VersionTLS12, ServerName: host}); err != nil {
-			return annotateSMTP(ctx, "mail: starttls", err)
+			return accept.Rejected(annotateSMTP(ctx, "mail: starttls", err))
 		}
 	}
 
 	if auth != nil {
 		ok, _ := client.Extension("AUTH")
 		if !ok {
-			return ErrAUTHRequired
+			return accept.Rejected(ErrAUTHRequired)
 		}
 		if err := client.Auth(auth); err != nil {
-			return annotateSMTP(ctx, "mail: smtp auth", err)
+			return accept.Rejected(annotateSMTP(ctx, "mail: smtp auth", err))
 		}
 	}
 
@@ -145,7 +148,7 @@ func (m *smtpMailer) deliver(ctx context.Context, addr string, auth smtp.Auth, f
 		return fmt.Errorf("mail: from: %w", err)
 	}
 	if err := client.Mail(envFrom); err != nil {
-		return annotateSMTP(ctx, "mail: mail from", err)
+		return accept.Rejected(annotateSMTP(ctx, "mail: mail from", err))
 	}
 	for _, rcpt := range to {
 		envTo, err := envelopeAddress(rcpt)
@@ -153,22 +156,29 @@ func (m *smtpMailer) deliver(ctx context.Context, addr string, auth smtp.Auth, f
 			return fmt.Errorf("mail: rcpt: %w", err)
 		}
 		if err := client.Rcpt(envTo); err != nil {
-			return annotateSMTP(ctx, "mail: rcpt to", err)
+			return accept.Rejected(annotateSMTP(ctx, "mail: rcpt to", err))
 		}
 	}
 	w, err := client.Data()
 	if err != nil {
-		return annotateSMTP(ctx, "mail: data", err)
+		return accept.Rejected(annotateSMTP(ctx, "mail: data", err))
 	}
 	if _, err := w.Write(raw); err != nil {
-		return annotateSMTP(ctx, "mail: write body", err)
+		return accept.Rejected(annotateSMTP(ctx, "mail: write body", err))
 	}
 	if err := w.Close(); err != nil {
-		return annotateSMTP(ctx, "mail: close data", err)
+		err = annotateSMTP(ctx, "mail: close data", err)
+		// A reply code to the final "." is the server refusing the message. Any
+		// other failure (reset, timeout) leaves it unknown whether it was queued.
+		var te *textproto.Error
+		if errors.As(err, &te) {
+			return accept.Rejected(err)
+		}
+		return err
 	}
-	if err := client.Quit(); err != nil {
-		return annotateSMTP(ctx, "mail: quit", err)
-	}
+	// The server has the message; a failing QUIT must not turn this into an
+	// error, or the caller would send it again.
+	_ = client.Quit()
 	return nil
 }
 

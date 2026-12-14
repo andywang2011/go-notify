@@ -11,6 +11,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The library no longer knows deployment environment names. `NewLogChannelForEnv`, `sms.NewLogSenderForEnv`, `mail.NewLogMailerForEnv`, `push.NewLogSenderForEnv`, `AllowLogSink` and `ErrLogSinkDisabled` are removed (they hard-coded `"production"` / `"staging"`, a convention of one application framework). Use `NewLogChannel(w)`, `sms.NewLogSender(w)`, `mail.NewLogMailer(w)`, `push.NewLogSender(w)`; whether a log sink may run in a deployment is the caller's decision. Redaction is unchanged. **Needs a minor bump with a note; callers must rename.**
 
+### Changed
+
+- **Failover now works for sms and mail.** Only `push` ever returned `ErrNotAccepted`, so `NewFailover(aliyun, twilio)` never switched channel. Now a definite refusal is `ErrNotAccepted` in every provider: a non-2xx answer (Twilio, Aliyun, FCM, APNs), an Aliyun `Code` other than `OK`, an SMTP failure before the message body was taken (dial, TLS, STARTTLS/AUTH, `MAIL FROM`, `RCPT TO`, `DATA`, or a reply code to the final `.`), and a failed dial. A timeout or reset after the request was written, and an unreadable 2xx answer, stay unmarked: the message may have been accepted. **Behaviour change.**
+- `push`: a first-token failure was always `ErrNotAccepted`, including timeouts, which could send a duplicate through the next channel. Only a definite refusal is marked now. **Behaviour change.**
+- `push`: a token the provider reports dead no longer stops the batch; it is skipped and the other tokens are still sent. **Behaviour change.**
+- `mail`: a failing `QUIT` after the server took the message is ignored; it used to make `Send` return an error and invite a resend.
+
+### Added
+
+- `push.ErrInvalidToken`, `push.InvalidTokenError` and `PartialError.Invalid`: dead FCM / APNs tokens (`UNREGISTERED`, `Unregistered`, `BadDeviceToken`, `DeviceTokenNotForTopic`) can be detected with `errors.Is` / `errors.As` and dropped. Error text still never contains token values.
+
+### Fixed
+
+- `sms`: a Twilio `From` that is a Messaging Service SID (`MG` + 32 hex) is sent as `MessagingServiceSid`; it was sent as `From` and refused.
+- `sms`: the Aliyun `SignatureNonce` is random (was `UnixNano`, which can repeat under concurrency and be refused as a replay).
+
 ### Security
 
 - `BaseURL` overrides (Twilio, FCM, APNs) must be https, or http on a loopback host.

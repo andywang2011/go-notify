@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+
+	"github.com/andywang2011/go-notify/internal/accept"
 )
 
 type twilioSender struct {
@@ -48,7 +50,11 @@ func (s *twilioSender) Send(ctx context.Context, msg Message) error {
 
 	form := url.Values{}
 	form.Set("To", msg.To)
-	form.Set("From", s.from)
+	if isMessagingServiceSID(s.from) {
+		form.Set("MessagingServiceSid", s.from)
+	} else {
+		form.Set("From", s.from)
+	}
 	form.Set("Body", msg.Body)
 
 	endpoint := fmt.Sprintf("%s/2010-04-01/Accounts/%s/Messages.json", s.baseURL, url.PathEscape(s.accountSID))
@@ -61,13 +67,13 @@ func (s *twilioSender) Send(ctx context.Context, msg Message) error {
 
 	resp, err := s.client.Do(req)
 	if err != nil {
-		return fmt.Errorf("twilio request: %w", err)
+		return accept.Transport(fmt.Errorf("twilio request: %w", err))
 	}
 	defer resp.Body.Close()
 
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return fmt.Errorf("twilio api error: status %d: code %s", resp.StatusCode, twilioVendorCode(body))
+		return accept.Rejected(fmt.Errorf("twilio api error: status %d: code %s", resp.StatusCode, twilioVendorCode(body)))
 	}
 
 	var parsed struct {
@@ -101,4 +107,18 @@ func twilioVendorCode(body []byte) string {
 		return "unknown"
 	}
 	return code
+}
+
+// isMessagingServiceSID reports whether from is a Messaging Service SID ("MG"
+// plus 32 hex digits), which Twilio takes as MessagingServiceSid, not From.
+func isMessagingServiceSID(from string) bool {
+	if len(from) != 34 || !strings.HasPrefix(from, "MG") {
+		return false
+	}
+	for _, r := range from[2:] {
+		if (r < '0' || r > '9') && (r < 'a' || r > 'f') && (r < 'A' || r > 'F') {
+			return false
+		}
+	}
+	return true
 }

@@ -3,11 +3,15 @@ package sms
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
+
+	"github.com/andywang2011/go-notify"
 )
 
 func TestNewTwilioInvalidConfig(t *testing.T) {
@@ -117,5 +121,39 @@ func TestTwilioSendValidation(t *testing.T) {
 	}
 	if err := sender.Send(context.Background(), Message{To: "+1"}); err == nil {
 		t.Fatal("expected body error")
+	}
+}
+
+func TestTwilioMessagingServiceSID(t *testing.T) {
+	for from, wantField := range map[string]string{
+		"MG0123456789abcdef0123456789abcdef": "MessagingServiceSid",
+		"+15551111111":                       "From",
+		"MGnothex":                           "From",
+	} {
+		var form url.Values
+		s, err := NewTwilio(TwilioConfig{AccountSID: "AC1", AuthToken: "t", From: from, HTTPClient: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			b, _ := io.ReadAll(r.Body)
+			form, _ = url.ParseQuery(string(b))
+			return &http.Response{StatusCode: 201, Body: io.NopCloser(strings.NewReader(`{"sid":"SM1"}`))}, nil
+		})})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.Send(context.Background(), Message{To: "+15559876543", Body: "hi"}); err != nil {
+			t.Fatal(err)
+		}
+		other := map[string]string{"MessagingServiceSid": "From", "From": "MessagingServiceSid"}[wantField]
+		if form.Get(wantField) != from || form.Get(other) != "" {
+			t.Errorf("from %q: form = %v, want it in %s only", from, form, wantField)
+		}
+	}
+}
+
+func TestTwilioRefusalIsNotAccepted(t *testing.T) {
+	s, _ := NewTwilio(TwilioConfig{AccountSID: "AC1", AuthToken: "t", From: "+15551111111", HTTPClient: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: 400, Body: io.NopCloser(strings.NewReader(`{"code":21211}`))}, nil
+	})})
+	if err := s.Send(context.Background(), Message{To: "+15559876543", Body: "hi"}); !errors.Is(err, notify.ErrNotAccepted) {
+		t.Fatalf("a 4xx answer is a refusal: %v", err)
 	}
 }

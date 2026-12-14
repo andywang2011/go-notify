@@ -11,6 +11,8 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+
+	"github.com/andywang2011/go-notify/internal/accept"
 )
 
 type apnsSender struct {
@@ -45,10 +47,10 @@ func (s *apnsSender) Send(ctx context.Context, msg Message) error {
 
 	jwt, err := s.tokenProvider.AccessToken(ctx)
 	if err != nil {
-		return fmt.Errorf("apns access token: %w", err)
+		return accept.Rejected(fmt.Errorf("apns access token: %w", err))
 	}
 	if strings.TrimSpace(jwt) == "" {
-		return fmt.Errorf("apns jwt is empty")
+		return accept.Rejected(errors.New("apns jwt is empty"))
 	}
 	if err := checkIdempotencyKey(msg.IdempotencyKey); err != nil {
 		return err
@@ -81,13 +83,14 @@ func (s *apnsSender) sendOne(ctx context.Context, jwt, deviceToken string, msg M
 
 	resp, err := s.client.Do(req)
 	if err != nil {
-		return apnsTransportError(endpointHost(s.baseURL), err)
+		return accept.Transport(apnsTransportError(endpointHost(s.baseURL), err))
 	}
 	defer resp.Body.Close()
 
 	respBody, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return fmt.Errorf("apns api error: host %s: status %d: reason %s", endpointHost(s.baseURL), resp.StatusCode, apnsReason(respBody))
+		reason := apnsReason(respBody)
+		return refused(apnsDeadToken(reason), fmt.Errorf("apns api error: host %s: status %d: reason %s", endpointHost(s.baseURL), resp.StatusCode, reason))
 	}
 	return nil
 }
@@ -122,6 +125,16 @@ func apnsReason(body []byte) string {
 		return "unknown"
 	}
 	return parsed.Reason
+}
+
+// apnsDeadToken reports whether reason means the device token will never work
+// for this app, so the caller should stop using it.
+func apnsDeadToken(reason string) bool {
+	switch reason {
+	case "Unregistered", "BadDeviceToken", "DeviceTokenNotForTopic":
+		return true
+	}
+	return false
 }
 
 func buildAPNsPayload(msg Message) map[string]interface{} {

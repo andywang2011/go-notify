@@ -5,11 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
+
+	"github.com/andywang2011/go-notify"
 )
 
 func TestNewAliyunInvalidConfig(t *testing.T) {
@@ -209,3 +212,86 @@ func TestAliyunTransportErrorOmitsPhoneAndOTP(t *testing.T) {
 type roundTripFunc func(*http.Request) (*http.Response, error)
 
 func (f roundTripFunc) Do(r *http.Request) (*http.Response, error) { return f(r) }
+
+func newAliyunAt(t *testing.T, doer HTTPDoer) Sender {
+	t.Helper()
+	s, err := NewAliyun(AliyunConfig{AccessKeyID: "ak", AccessKeySecret: "sk", SignName: "sign", HTTPClient: doer})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func TestAliyunRefusalIsNotAccepted(t *testing.T) {
+	msg := Message{To: "+8613800138000", TemplateCode: "SMS_1"}
+	cases := map[string]string{
+		"business code": `{"Code":"isv.BUSINESS_LIMIT_CONTROL"}`,
+		"http 5xx":      "",
+	}
+	for name, body := range cases {
+		status := 200
+		if body == "" {
+			status = 503
+		}
+		s := newAliyunAt(t, roundTripFunc(func(*http.Request) (*http.Response, error) {
+			return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(body))}, nil
+		}))
+		if err := s.Send(context.Background(), msg); !errors.Is(err, notify.ErrNotAccepted) {
+			t.Errorf("%s: %v should be ErrNotAccepted", name, err)
+		}
+	}
+}
+
+func TestAliyunAmbiguousFailuresAreNotRefusals(t *testing.T) {
+	msg := Message{To: "+8613800138000", TemplateCode: "SMS_1"}
+	reset := newAliyunAt(t, roundTripFunc(func(*http.Request) (*http.Response, error) {
+		return nil, &url.Error{Op: "Post", URL: "https://x", Err: io.ErrUnexpectedEOF}
+	}))
+	if err := reset.Send(context.Background(), msg); errors.Is(err, notify.ErrNotAccepted) {
+		t.Errorf("a reset after the request was written may have been accepted: %v", err)
+	}
+	garbled := newAliyunAt(t, roundTripFunc(func(*http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader("<html>"))}, nil
+	}))
+	if err := garbled.Send(context.Background(), msg); errors.Is(err, notify.ErrNotAccepted) {
+		t.Errorf("an unreadable 2xx answer may have been accepted: %v", err)
+	}
+	dial := newAliyunAt(t, roundTripFunc(func(*http.Request) (*http.Response, error) {
+		return nil, &url.Error{Op: "Post", URL: "https://x", Err: &net.OpError{Op: "dial", Err: errors.New("refused")}}
+	}))
+	if err := dial.Send(context.Background(), msg); !errors.Is(err, notify.ErrNotAccepted) {
+		t.Errorf("a failed dial sent nothing: %v", err)
+	}
+}
+
+func TestAliyunSignatureNonceIsRandom(t *testing.T) {
+	seen := map[string]bool{}
+	s := newAliyunAt(t, roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		b, _ := io.ReadAll(r.Body)
+		v, _ := url.ParseQuery(string(b))
+		n := v.Get("SignatureNonce")
+		if len(n) < 32 || seen[n] {
+			t.Errorf("nonce %q is short or repeated", n)
+		}
+		seen[n] = true
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"Code":"OK"}`))}, nil
+	}))
+	for i := 0; i < 50; i++ {
+		if err := s.Send(context.Background(), Message{To: "+8613800138000", TemplateCode: "SMS_1"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestFailoverSwitchesFromRefusingAliyunToNextChannel(t *testing.T) {
+	bad := newAliyunAt(t, roundTripFunc(func(*http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"Code":"isv.OUT_OF_SERVICE"}`))}, nil
+	}))
+	var got Message
+	next := fakeSender{sendFn: func(_ context.Context, m Message) error { got = m; return nil }}
+	ch := notify.NewFailover(AsChannel(bad), AsChannel(next))
+	err := ch.Send(context.Background(), notify.Message{To: "+8613800138000", Meta: map[string]string{"template_code": "SMS_1"}})
+	if err != nil || got.To != "+8613800138000" {
+		t.Fatalf("failover err=%v got=%+v", err, got)
+	}
+}

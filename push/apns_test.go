@@ -10,6 +10,8 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+
+	"github.com/andywang2011/go-notify"
 )
 
 func TestNewAPNsInvalidConfig(t *testing.T) {
@@ -210,3 +212,87 @@ func TestAPNsSendHTTPError(t *testing.T) {
 		t.Fatalf("Send() = %v", err)
 	}
 }
+
+// apnsByToken answers 200 or the given APNs reason depending on the device token in the path.
+func apnsByToken(t *testing.T, reasons map[string]string) (Sender, *[]string) {
+	t.Helper()
+	var seen []string
+	doer := apnsDoer(func(r *http.Request) (*http.Response, error) {
+		tok := strings.TrimPrefix(r.URL.Path, "/3/device/")
+		seen = append(seen, tok)
+		if reason, bad := reasons[tok]; bad {
+			status := 400
+			if reason == "Unregistered" {
+				status = 410
+			} else if reason == "InternalServerError" {
+				status = 500
+			}
+			return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(`{"reason":"` + reason + `"}`))}, nil
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(""))}, nil
+	})
+	s, err := NewAPNs(APNsConfig{BundleID: "app.demo", TokenProvider: staticToken("jwt"), HTTPClient: doer})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s, &seen
+}
+
+func TestAPNsDeadTokenDoesNotBlockTheBatch(t *testing.T) {
+	s, seen := apnsByToken(t, map[string]string{"dead": "Unregistered"})
+	err := s.Send(context.Background(), Message{Tokens: []string{"dead", "ok-1", "ok-2"}, Title: "t"})
+	var partial *PartialError
+	if !errors.As(err, &partial) {
+		t.Fatalf("got %v", err)
+	}
+	if len(*seen) != 3 || len(partial.Accepted) != 2 || len(partial.Invalid) != 1 || partial.Invalid[0] != "dead" {
+		t.Fatalf("seen=%v partial=%+v", *seen, partial)
+	}
+	if !errors.Is(err, ErrInvalidToken) || errors.Is(err, notify.ErrNotAccepted) {
+		t.Fatalf("a partial send reports the dead token but is never retryable: %v", err)
+	}
+	if strings.Contains(err.Error(), "dead") {
+		t.Fatalf("error leaked a token: %v", err)
+	}
+}
+
+func TestAPNsAllTokensDeadIsInvalidTokenAndNotAccepted(t *testing.T) {
+	s, _ := apnsByToken(t, map[string]string{"a": "BadDeviceToken", "b": "DeviceTokenNotForTopic"})
+	err := s.Send(context.Background(), Message{Tokens: []string{"a", "b"}, Title: "t"})
+	var inv *InvalidTokenError
+	if !errors.As(err, &inv) || len(inv.Tokens) != 2 {
+		t.Fatalf("got %v", err)
+	}
+	if !errors.Is(err, ErrInvalidToken) || !errors.Is(err, notify.ErrNotAccepted) {
+		t.Fatalf("nothing was delivered, so failover may try again: %v", err)
+	}
+	if !strings.Contains(err.Error(), "BadDeviceToken") {
+		t.Fatalf("provider reason is kept: %v", err)
+	}
+}
+
+func TestAPNsFailureAfterAcceptHidesNotAccepted(t *testing.T) {
+	s, _ := apnsByToken(t, map[string]string{"b": "InternalServerError"})
+	err := s.Send(context.Background(), Message{Tokens: []string{"a", "b"}, Title: "t"})
+	var partial *PartialError
+	if !errors.As(err, &partial) || errors.Is(err, notify.ErrNotAccepted) {
+		t.Fatalf("a refusal after an accept must not look retryable: %v", err)
+	}
+	if !strings.Contains(err.Error(), "InternalServerError") {
+		t.Fatalf("provider reason is kept: %v", err)
+	}
+}
+
+func TestAccessTokenFailureIsNotAccepted(t *testing.T) {
+	s, _ := NewAPNs(APNsConfig{BundleID: "app.demo", TokenProvider: failingToken{}, HTTPClient: apnsDoer(func(*http.Request) (*http.Response, error) {
+		t.Fatal("nothing may be sent without a token")
+		return nil, nil
+	})})
+	if err := s.Send(context.Background(), Message{Tokens: []string{"a"}, Title: "t"}); !errors.Is(err, notify.ErrNotAccepted) {
+		t.Fatalf("got %v", err)
+	}
+}
+
+type failingToken struct{}
+
+func (failingToken) AccessToken(context.Context) (string, error) { return "", errors.New("no token") }

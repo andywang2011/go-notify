@@ -4,12 +4,15 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
 	"regexp"
 	"strings"
+
+	"github.com/andywang2011/go-notify/internal/accept"
 )
 
 type fcmSender struct {
@@ -44,10 +47,10 @@ func (s *fcmSender) Send(ctx context.Context, msg Message) error {
 
 	token, err := s.tokenProvider.AccessToken(ctx)
 	if err != nil {
-		return fmt.Errorf("fcm access token: %w", err)
+		return accept.Rejected(fmt.Errorf("fcm access token: %w", err))
 	}
 	if strings.TrimSpace(token) == "" {
-		return fmt.Errorf("fcm access token is empty")
+		return accept.Rejected(errors.New("fcm access token is empty"))
 	}
 	if err := checkIdempotencyKey(msg.IdempotencyKey); err != nil {
 		return err
@@ -78,13 +81,14 @@ func (s *fcmSender) sendOne(ctx context.Context, accessToken, deviceToken string
 
 	resp, err := s.client.Do(req)
 	if err != nil {
-		return fmt.Errorf("fcm request: %w", err)
+		return accept.Transport(fmt.Errorf("fcm request: %w", err))
 	}
 	defer resp.Body.Close()
 
 	respBody, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return fmt.Errorf("fcm api error: status %d: code %s", resp.StatusCode, fcmVendorCode(respBody))
+		code := fcmVendorCode(respBody)
+		return refused(code == "UNREGISTERED", fmt.Errorf("fcm api error: status %d: code %s", resp.StatusCode, code))
 	}
 	return nil
 }

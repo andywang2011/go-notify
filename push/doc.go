@@ -15,5 +15,10 @@
 //   - FCM and APNs copy Message.IdempotencyKey (max 64 bytes) to the provider
 //     collapse fields. If one token is accepted and a later token fails, Send
 //     returns *PartialError listing the accepted tokens and does not wrap
-//     notify.ErrNotAccepted. A failure before any accept does.
+//     notify.ErrNotAccepted. A failure before any accept wraps it only when
+//     the provider refused (non-2xx or a failed dial); a timeout does not.
+//   - A token the provider reports as dead (FCM UNREGISTERED; APNs Unregistered,
+//     BadDeviceToken, DeviceTokenNotForTopic) matches ErrInvalidToken and is
+//     listed in *InvalidTokenError or PartialError.Invalid so the caller can
+//     drop it. It is skipped, the rest of the batch is still sent.
 package push

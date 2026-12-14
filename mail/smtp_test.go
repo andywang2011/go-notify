@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/andywang2011/go-notify"
 )
 
 func validSMTPConfig() Config {
@@ -527,3 +529,29 @@ func (s *fakeSMTPServer) serve() {
 }
 
 var _ Mailer = (*mockMailer)(nil)
+
+func TestSendFailuresBeforeDataAreNotAccepted(t *testing.T) {
+	msg := Message{To: []string{"recipient@example.com"}, Subject: "s", TextBody: "b"}
+
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := ln.Addr().(*net.TCPAddr).Port
+	_ = ln.Close() // nothing listens on this port any more
+	cfg := validSMTPConfig()
+	cfg.Host, cfg.Port = "127.0.0.1", port
+	m, _ := NewSMTP(cfg)
+	if err := m.Send(context.Background(), msg); !errors.Is(err, notify.ErrNotAccepted) {
+		t.Errorf("connection refused sent nothing: %v", err)
+	}
+
+	srv := newFakeSMTPServer(t) // no STARTTLS offered
+	defer srv.Close()
+	cfg = validSMTPConfig()
+	cfg.Host, cfg.Port, cfg.TLS = srv.host, srv.port, true
+	m, _ = NewSMTP(cfg)
+	if err := m.Send(context.Background(), msg); !errors.Is(err, ErrSTARTTLSRequired) || !errors.Is(err, notify.ErrNotAccepted) {
+		t.Errorf("missing STARTTLS: %v", err)
+	}
+}

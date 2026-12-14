@@ -31,11 +31,44 @@ type Message struct {
 	IdempotencyKey string
 }
 
-// PartialError is returned when at least one device token was accepted and a later token failed.
-// Accepted lists those tokens. The error does not wrap notify.ErrNotAccepted, so a failover
-// channel must not send the notification again. Error text does not include the token values.
+// ErrInvalidToken means the provider reported a device token as dead (FCM
+// UNREGISTERED, APNs Unregistered / BadDeviceToken / DeviceTokenNotForTopic).
+// Callers should stop using that token; InvalidTokenError and PartialError list them.
+var ErrInvalidToken = errors.New("push: invalid device token")
+
+// InvalidTokenError lists device tokens the provider reported as dead. It matches
+// ErrInvalidToken. Error text does not include the token values.
+type InvalidTokenError struct {
+	Tokens []string
+	// Err is the provider answer for the first dead token (status and reason).
+	Err error
+}
+
+func (e *InvalidTokenError) Error() string {
+	if e == nil {
+		return ErrInvalidToken.Error()
+	}
+	if e.Err != nil {
+		return fmt.Sprintf("%s (%d token(s)): %v", ErrInvalidToken.Error(), len(e.Tokens), e.Err)
+	}
+	return fmt.Sprintf("%s (%d token(s))", ErrInvalidToken.Error(), len(e.Tokens))
+}
+
+// Unwrap returns the provider answer.
+func (e *InvalidTokenError) Unwrap() error { return e.Err }
+
+// Is reports whether target is ErrInvalidToken.
+func (e *InvalidTokenError) Is(target error) bool { return target == ErrInvalidToken }
+
+// PartialError is returned when at least one device token was accepted and the
+// send did not fully succeed. Accepted lists the tokens that were accepted and
+// Invalid those the provider reported as dead. Err is the failure that stopped
+// the batch, or an *InvalidTokenError when only dead tokens remained. The error
+// does not wrap notify.ErrNotAccepted, so a failover channel must not send the
+// notification again. Error text does not include the token values.
 type PartialError struct {
 	Accepted []string
+	Invalid  []string
 	Err      error
 }
 

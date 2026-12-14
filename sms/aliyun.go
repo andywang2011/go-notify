@@ -2,6 +2,8 @@ package sms
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,6 +14,7 @@ import (
 	"time"
 
 	"github.com/andywang2011/go-alibaba/aliyun/signer"
+	"github.com/andywang2011/go-notify/internal/accept"
 )
 
 type aliyunSender struct {
@@ -51,6 +54,10 @@ func (s *aliyunSender) Send(ctx context.Context, msg Message) error {
 		return errors.New("aliyun template code is not set")
 	}
 
+	nonce, err := newNonce()
+	if err != nil {
+		return fmt.Errorf("aliyun nonce: %w", err)
+	}
 	params := map[string]string{
 		"AccessKeyId":      s.accessKeyID,
 		"Action":           "SendSms",
@@ -59,7 +66,7 @@ func (s *aliyunSender) Send(ctx context.Context, msg Message) error {
 		"RegionId":         s.regionID,
 		"SignName":         s.signName,
 		"SignatureMethod":  "HMAC-SHA1",
-		"SignatureNonce":   fmt.Sprintf("%d", time.Now().UnixNano()),
+		"SignatureNonce":   nonce,
 		"SignatureVersion": "1.0",
 		"TemplateCode":     msg.TemplateCode,
 		"Timestamp":        time.Now().UTC().Format("2006-01-02T15:04:05Z"),
@@ -96,13 +103,13 @@ func (s *aliyunSender) Send(ctx context.Context, msg Message) error {
 
 	resp, err := s.client.Do(req)
 	if err != nil {
-		return aliyunTransportError(host, err)
+		return accept.Transport(aliyunTransportError(host, err))
 	}
 	defer resp.Body.Close()
 
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return fmt.Errorf("aliyun api error: host %s: status %d", host, resp.StatusCode)
+		return accept.Rejected(fmt.Errorf("aliyun api error: host %s: status %d", host, resp.StatusCode))
 	}
 
 	var parsed struct {
@@ -116,7 +123,7 @@ func (s *aliyunSender) Send(ctx context.Context, msg Message) error {
 		if code == "" {
 			code = "unknown"
 		}
-		return fmt.Errorf("aliyun send failed: host %s: status %d: code %s", host, resp.StatusCode, code)
+		return accept.Rejected(fmt.Errorf("aliyun send failed: host %s: status %d: code %s", host, resp.StatusCode, code))
 	}
 	return nil
 }
@@ -137,4 +144,13 @@ func endpointHost(endpoint string) string {
 		return "unknown"
 	}
 	return u.Host
+}
+
+// newNonce returns a random SignatureNonce; Aliyun rejects a repeated nonce as a replay.
+func newNonce() (string, error) {
+	var b [16]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b[:]), nil
 }

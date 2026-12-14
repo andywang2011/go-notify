@@ -225,3 +225,29 @@ func TestFCMEmptyAccessToken(t *testing.T) {
 		t.Fatalf("Send() = %v", err)
 	}
 }
+
+func TestFCMUnregisteredIsInvalidToken(t *testing.T) {
+	doer := apnsDoer(func(*http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: 404, Body: io.NopCloser(strings.NewReader(`{"error":{"status":"UNREGISTERED"}}`))}, nil
+	})
+	s, err := NewFCM(FCMConfig{ProjectID: "p", TokenProvider: staticToken("ya29"), HTTPClient: doer})
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = s.Send(context.Background(), Message{Tokens: []string{"gone"}, Title: "t"})
+	var inv *InvalidTokenError
+	if !errors.As(err, &inv) || inv.Tokens[0] != "gone" || !errors.Is(err, notify.ErrNotAccepted) {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestFCMOtherRefusalIsNotInvalidToken(t *testing.T) {
+	doer := apnsDoer(func(*http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: 503, Body: io.NopCloser(strings.NewReader(`{"error":{"status":"UNAVAILABLE"}}`))}, nil
+	})
+	s, _ := NewFCM(FCMConfig{ProjectID: "p", TokenProvider: staticToken("ya29"), HTTPClient: doer})
+	err := s.Send(context.Background(), Message{Tokens: []string{"t1"}, Title: "t"})
+	if errors.Is(err, ErrInvalidToken) || !errors.Is(err, notify.ErrNotAccepted) {
+		t.Fatalf("got %v", err)
+	}
+}
