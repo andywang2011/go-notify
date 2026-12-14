@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed (breaking)
+
+- The library no longer knows deployment environment names. `NewLogChannelForEnv`, `sms.NewLogSenderForEnv`, `mail.NewLogMailerForEnv`, `push.NewLogSenderForEnv`, `AllowLogSink` and `ErrLogSinkDisabled` are removed (they hard-coded `"production"` / `"staging"`, a convention of one application framework). Use `NewLogChannel(w)`, `sms.NewLogSender(w)`, `mail.NewLogMailer(w)`, `push.NewLogSender(w)`; whether a log sink may run in a deployment is the caller's decision. Redaction is unchanged. **Needs a minor bump with a note; callers must rename.**
+
+### Security
+
+- `BaseURL` overrides (Twilio, FCM, APNs) must be https, or http on a loopback host.
+- SMTP: From and To must parse as email addresses, and the envelope (`MAIL FROM` / `RCPT TO`) uses the bare address, so `Name <a@b>` works and a crafted value cannot reach the SMTP dialogue. Headers `From`, `To`, `Subject`, `Date`, `MIME-Version`, `Content-Type`, `Content-Transfer-Encoding` cannot be overridden through `Message.Headers`; NUL is rejected like CR/LF.
+- APNs: custom `Data` can no longer replace the `aps` payload; device token and FCM project id are path-escaped.
+- `Config.String/GoString/LogValue` for `mail.Config`, `sms.TwilioConfig` and `sms.AliyunConfig`: no secret in `%+v`, `%#v` or slog JSON.
+
+### Fixed
+
+- `push` no longer rewrites the caller's `Message.Tokens` slice (trimming now happens on send).
+
 ## [0.3.2] - 2026-12-13
 
 ### Added

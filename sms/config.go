@@ -2,8 +2,12 @@ package sms
 
 import (
 	"errors"
+	"fmt"
+	"log/slog"
 	"net/url"
 	"strings"
+
+	"github.com/andywang2011/go-notify/internal/secureurl"
 )
 
 const (
@@ -38,6 +42,9 @@ func (c TwilioConfig) Validate() error {
 	}
 	if strings.TrimSpace(c.From) == "" {
 		return errors.New("twilio from is not set")
+	}
+	if err := secureurl.Require(c.BaseURL); err != nil {
+		return fmt.Errorf("twilio: %w", err)
 	}
 	return nil
 }
@@ -99,3 +106,33 @@ func (c AliyunConfig) resolvedEndpoint() string {
 	}
 	return defaultAliyunEndpoint
 }
+
+func mask(s string) string {
+	if s == "" {
+		return ""
+	}
+	return "***"
+}
+
+// String masks the auth token; GoString and LogValue keep %#v and slog
+// handlers (JSON included) on the same masked form.
+func (c TwilioConfig) String() string {
+	return fmt.Sprintf("sms.TwilioConfig{AccountSID:%q AuthToken:%q From:%q BaseURL:%q}", c.AccountSID, mask(c.AuthToken), c.From, c.BaseURL)
+}
+
+// GoString implements fmt.GoStringer.
+func (c TwilioConfig) GoString() string { return c.String() }
+
+// LogValue implements slog.LogValuer.
+func (c TwilioConfig) LogValue() slog.Value { return slog.StringValue(c.String()) }
+
+// String masks the access key secret.
+func (c AliyunConfig) String() string {
+	return fmt.Sprintf("sms.AliyunConfig{AccessKeyID:%q AccessKeySecret:%q SignName:%q RegionID:%q Endpoint:%q}", c.AccessKeyID, mask(c.AccessKeySecret), c.SignName, c.RegionID, c.Endpoint)
+}
+
+// GoString implements fmt.GoStringer.
+func (c AliyunConfig) GoString() string { return c.String() }
+
+// LogValue implements slog.LogValuer.
+func (c AliyunConfig) LogValue() slog.Value { return slog.StringValue(c.String()) }

@@ -3,6 +3,7 @@ package push
 import (
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/andywang2011/go-notify"
 )
@@ -21,6 +22,7 @@ func checkIdempotencyKey(key string) error {
 func sendEach(tokens []string, sendOne func(token string) error) error {
 	var accepted []string
 	for _, tok := range tokens {
+		tok = strings.TrimSpace(tok) // validateMessage no longer rewrites the caller's slice
 		if err := sendOne(tok); err != nil {
 			if len(accepted) == 0 {
 				if errors.Is(err, notify.ErrNotAccepted) {

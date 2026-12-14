@@ -2,7 +2,10 @@ package push
 
 import (
 	"errors"
+	"fmt"
 	"strings"
+
+	"github.com/andywang2011/go-notify/internal/secureurl"
 )
 
 const (
@@ -35,6 +38,9 @@ func (c FCMConfig) Validate() error {
 	}
 	if c.TokenProvider == nil {
 		return errors.New("fcm token provider is not set")
+	}
+	if err := secureurl.Require(c.BaseURL); err != nil {
+		return fmt.Errorf("fcm: %w", err)
 	}
 	return nil
 }
@@ -69,6 +75,9 @@ func (c APNsConfig) Validate() error {
 	}
 	if c.TokenProvider == nil {
 		return errors.New("apns token provider is not set")
+	}
+	if err := secureurl.Require(c.BaseURL); err != nil {
+		return fmt.Errorf("apns: %w", err)
 	}
 	return nil
 }

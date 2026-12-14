@@ -140,11 +140,19 @@ func (m *smtpMailer) deliver(ctx context.Context, addr string, auth smtp.Auth, f
 		}
 	}
 
-	if err := client.Mail(from); err != nil {
+	envFrom, err := envelopeAddress(from)
+	if err != nil {
+		return fmt.Errorf("mail: from: %w", err)
+	}
+	if err := client.Mail(envFrom); err != nil {
 		return annotateSMTP(ctx, "mail: mail from", err)
 	}
 	for _, rcpt := range to {
-		if err := client.Rcpt(rcpt); err != nil {
+		envTo, err := envelopeAddress(rcpt)
+		if err != nil {
+			return fmt.Errorf("mail: rcpt: %w", err)
+		}
+		if err := client.Rcpt(envTo); err != nil {
 			return annotateSMTP(ctx, "mail: rcpt to", err)
 		}
 	}
@@ -199,6 +207,9 @@ func validateMessage(msg Message, from string) error {
 	if err := rejectHeaderInjection("from", from); err != nil {
 		return err
 	}
+	if _, err := envelopeAddress(from); err != nil {
+		return fmt.Errorf("mail: from: %w", err)
+	}
 	if len(msg.To) == 0 {
 		return errors.New("mail: at least one recipient is required")
 	}
@@ -208,6 +219,9 @@ func validateMessage(msg Message, from string) error {
 		}
 		if err := rejectHeaderInjection(fmt.Sprintf("to[%d]", i), to); err != nil {
 			return err
+		}
+		if _, err := envelopeAddress(to); err != nil {
+			return fmt.Errorf("mail: to[%d]: %w", i, err)
 		}
 	}
 	if msg.Subject == "" {
@@ -230,8 +244,26 @@ func validateMessage(msg Message, from string) error {
 	return nil
 }
 
+// envelopeAddress returns the bare address for MAIL FROM / RCPT TO. "Name
+// <a@b>" is accepted for the From and To headers but the SMTP envelope takes
+// only a@b; an unparseable value never reaches the SMTP dialogue.
+func envelopeAddress(v string) (string, error) {
+	a, err := netmail.ParseAddress(v)
+	if err != nil {
+		return "", errors.New("not a valid email address")
+	}
+	return a.Address, nil
+}
+
+// reservedHeaders are written by the library; a caller-supplied duplicate
+// would add a second From/To/Subject that mail clients may prefer.
+var reservedHeaders = map[string]bool{
+	"from": true, "to": true, "subject": true, "date": true, "mime-version": true,
+	"content-type": true, "content-transfer-encoding": true,
+}
+
 func rejectHeaderInjection(field, value string) error {
-	if strings.ContainsAny(value, "\r\n") {
+	if strings.ContainsAny(value, "\r\n\x00") {
 		return fmt.Errorf("%w: %s contains CR/LF", ErrHeaderInjection, field)
 	}
 	return nil
@@ -241,6 +273,9 @@ func rejectHeaderInjection(field, value string) error {
 func rejectHeaderName(name string) error {
 	if err := rejectHeaderInjection("header name", name); err != nil {
 		return err
+	}
+	if reservedHeaders[strings.ToLower(name)] {
+		return fmt.Errorf("mail: header %q is set by the library", name)
 	}
 	if strings.ContainsAny(name, ": \t") {
 		return fmt.Errorf("%w: header name %q contains invalid characters", ErrHeaderInjection, name)

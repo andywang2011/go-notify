@@ -65,7 +65,7 @@ func (s *apnsSender) sendOne(ctx context.Context, jwt, deviceToken string, msg M
 		return fmt.Errorf("apns encode request: %w", err)
 	}
 
-	path := fmt.Sprintf(apnsDevicePathPattern, deviceToken)
+	path := fmt.Sprintf(apnsDevicePathPattern, url.PathEscape(deviceToken))
 	reqURL := s.baseURL + path
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, reqURL, bytes.NewReader(body))
 	if err != nil {
@@ -138,6 +138,9 @@ func buildAPNsPayload(msg Message) map[string]interface{} {
 		"aps": aps,
 	}
 	for k, v := range msg.Data {
+		if k == "aps" {
+			continue // custom data must not replace the alert payload
+		}
 		out[k] = v
 	}
 	return out

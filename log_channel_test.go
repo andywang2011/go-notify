@@ -2,26 +2,13 @@ package notify
 
 import (
 	"context"
-	"errors"
 	"strings"
 	"testing"
 )
 
-func TestNewLogChannelForEnvRefusesProductionAndStaging(t *testing.T) {
-	for _, env := range []string{"production", "staging"} {
-		ch, err := NewLogChannelForEnv(&strings.Builder{}, env, false)
-		if ch != nil || !errors.Is(err, ErrLogSinkDisabled) {
-			t.Fatalf("env %s: channel=%v err=%v", env, ch, err)
-		}
-	}
-	if _, err := NewLogChannelForEnv(&strings.Builder{}, "development", false); err != nil {
-		t.Fatal(err)
-	}
-}
-
 func TestLogChannelRedactsSubjectMetaAndHeaders(t *testing.T) {
 	var buf strings.Builder
-	ch := newLogChannel(&buf)
+	ch := NewLogChannel(&buf)
 	err := ch.Send(context.Background(), Message{
 		To:       "ada@example.com",
 		Subject:  "code 654321",

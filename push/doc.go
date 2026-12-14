@@ -8,9 +8,8 @@
 //   - FCM and APNs accept an optional HTTP client and token providers in Config for httptest.
 //   - New* returns Sender (client_iface.go) for mocks and dependency injection.
 //   - ConfigDefault: N/A — use FCMConfig / APNsConfig per provider.
-//   - NewLogSenderForEnv builds a sink that redacts device tokens and notification bodies. Do not attach
-//     it to stdout or a log collector. NewLogSenderForEnv refuses env
-//     "production" and "staging" unless allowInProduction is set.
+//   - NewLogSender builds a sink that redacts device tokens and notification bodies. Do not attach
+//     it to stdout or a log collector.
 //     APNs errors keep the host, HTTP status, and reason code. They do not
 //     include the device-token path or the response body.
 //   - FCM and APNs copy Message.IdempotencyKey (max 64 bytes) to the provider

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strings"
 )
@@ -66,7 +67,7 @@ func (s *fcmSender) sendOne(ctx context.Context, accessToken, deviceToken string
 		return fmt.Errorf("fcm encode request: %w", err)
 	}
 
-	path := fmt.Sprintf(fcmSendPathPattern, s.projectID)
+	path := fmt.Sprintf(fcmSendPathPattern, url.PathEscape(s.projectID))
 	reqURL := s.baseURL + path
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, reqURL, bytes.NewReader(body))
 	if err != nil {

@@ -10,8 +10,7 @@
 //   - When Username is set, the server must advertise AUTH. Otherwise Send
 //     returns ErrAUTHRequired and does not submit the message.
 //
-// Use NewSMTP for production delivery and NewLogMailerForEnv for local development.
+// Use NewSMTP for delivery and NewLogMailer for local development.
 // The log mailer redacts subject, bodies, and headers. Do not attach it to stdout
-// or a log collector. NewLogMailerForEnv refuses env "production" and "staging"
-// unless allowInProduction is set.
+// or a log collector.
 package mail

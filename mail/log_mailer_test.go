@@ -3,16 +3,13 @@ package mail
 import (
 	"bytes"
 	"context"
-	"errors"
 	"io"
 	"strings"
 	"testing"
-
-	"github.com/andywang2011/go-notify"
 )
 
 func TestNewLogMailerNilWriter(t *testing.T) {
-	m := newLogMailer(nil)
+	m := NewLogMailer(nil)
 	if err := m.Send(context.Background(), Message{
 		From:     "dev@localhost",
 		To:       []string{"a@b.c"},
@@ -24,7 +21,7 @@ func TestNewLogMailerNilWriter(t *testing.T) {
 }
 
 func TestLogMailerValidation(t *testing.T) {
-	m := newLogMailer(io.Discard)
+	m := NewLogMailer(io.Discard)
 	if err := m.Send(context.Background(), Message{}); err == nil {
 		t.Fatal("expected validation error")
 	}
@@ -32,7 +29,7 @@ func TestLogMailerValidation(t *testing.T) {
 
 func TestLogMailerRedactsSecrets(t *testing.T) {
 	var buf bytes.Buffer
-	m := newLogMailer(&buf)
+	m := NewLogMailer(&buf)
 	err := m.Send(context.Background(), Message{
 		From:     "a@b.c",
 		To:       []string{"ada@example.com"},
@@ -52,21 +49,9 @@ func TestLogMailerRedactsSecrets(t *testing.T) {
 	}
 }
 
-func TestNewLogMailerForEnvRefusesProductionAndStaging(t *testing.T) {
-	for _, env := range []string{"production", "staging"} {
-		m, err := NewLogMailerForEnv(&bytes.Buffer{}, env, false)
-		if m != nil || !errors.Is(err, notify.ErrLogSinkDisabled) {
-			t.Fatalf("env %s: mailer=%v err=%v", env, m, err)
-		}
-	}
-	if _, err := NewLogMailerForEnv(&bytes.Buffer{}, "staging", true); err != nil {
-		t.Fatal(err)
-	}
-}
-
 func TestLogMailerContextDone(t *testing.T) {
 	var buf bytes.Buffer
-	m := newLogMailer(&buf)
+	m := NewLogMailer(&buf)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	if err := m.Send(ctx, Message{

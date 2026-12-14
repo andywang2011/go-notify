@@ -10,8 +10,8 @@
 //   - Message.IdempotencyKey is caller-supplied and forwarded unchanged.
 //   - Secrets and endpoints live on Config structs passed by the caller.
 //   - Log sinks redact subject, body, html, meta, headers, and tokens. Do not
-//     attach the log sinks (New*ForEnv) to stdout or a log
-//     collector. New*ForEnv refuses env "production" and "staging" unless
-//     allowInProduction is set.
+//     attach the log sinks (NewLogChannel, sms.NewLogSender, mail.NewLogMailer,
+//     push.NewLogSender) to stdout or a log collector. The library has no notion
+//     of deployment environments; deciding where a log sink may run is the caller's job.
 //   - Heavy vendor SDKs are not required; providers use stdlib net/http or net/smtp.
 package notify

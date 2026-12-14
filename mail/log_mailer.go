@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/andywang2011/go-notify"
 	"github.com/andywang2011/go-notify/internal/redact"
 )
 
@@ -14,22 +13,14 @@ type logMailer struct {
 	w io.Writer
 }
 
-// newLogMailer returns a Mailer that logs each Message to w instead of sending SMTP traffic.
-// It is reachable only through NewLogMailerForEnv. Do not attach w to stdout or a log collector.
-func newLogMailer(w io.Writer) Mailer {
+// NewLogMailer returns a Mailer that logs each Message to w instead of sending SMTP traffic.
+// It is for local development: do not attach w to stdout or a log collector.
+// Whether a log sink may run in a given deployment is the caller's decision.
+func NewLogMailer(w io.Writer) Mailer {
 	if w == nil {
 		w = io.Discard
 	}
 	return &logMailer{w: w}
-}
-
-// NewLogMailerForEnv is the constructor for a named deployment.
-// env "production" and "staging" return notify.ErrLogSinkDisabled unless allowInProduction is true.
-func NewLogMailerForEnv(w io.Writer, env string, allowInProduction bool) (Mailer, error) {
-	if err := notify.AllowLogSink(env, allowInProduction); err != nil {
-		return nil, err
-	}
-	return newLogMailer(w), nil
 }
 
 // Send writes msg as a single JSON object followed by a newline.

@@ -19,7 +19,7 @@ go doc ./sms
 
 - Config 注入；无 viper / 不读环境变量 / 无 `log.Fatal` / 无包级单例；`New*` 返回接口。
 - failover 只在 `ErrNotAccepted` 时切换下一渠道；可能已受理的发送错误原样返回。
-- 日志 sink 会脱敏 subject/body/meta/headers/token；`New*ForEnv` 在 production/staging 默认拒绝。
+- 日志 sink 会脱敏 subject/body/meta/headers/token；库内**不出现环境名**（production/staging 等）：`NewLogChannel`/`NewLogSender`/`NewLogMailer` 无环境参数，是否允许由调用方决定（环境概念属于应用框架，不属于开源库）。
 - SMTP：TLS 最低 1.2；地址/主题/头含 CR/LF 返回 `ErrHeaderInjection`。
 - 签名算法不自实现：阿里云签名统一用 `go-aliyun/signer`。
 

@@ -3,16 +3,13 @@ package sms
 import (
 	"bytes"
 	"context"
-	"errors"
 	"strings"
 	"testing"
-
-	"github.com/andywang2011/go-notify"
 )
 
 func TestLogSenderSend(t *testing.T) {
 	var buf bytes.Buffer
-	sender := newLogSender(&buf)
+	sender := NewLogSender(&buf)
 	err := sender.Send(context.Background(), Message{
 		To:   "+15551234567",
 		Body: "test body",
@@ -31,7 +28,7 @@ func TestLogSenderSend(t *testing.T) {
 }
 
 func TestLogSenderValidation(t *testing.T) {
-	sender := newLogSender(nil)
+	sender := NewLogSender(nil)
 	if err := sender.Send(context.Background(), Message{}); err == nil {
 		t.Fatal("expected error")
 	}
@@ -39,7 +36,7 @@ func TestLogSenderValidation(t *testing.T) {
 
 func TestLogSenderRedactsOTP(t *testing.T) {
 	var buf bytes.Buffer
-	s := newLogSender(&buf)
+	s := NewLogSender(&buf)
 	err := s.Send(context.Background(), Message{
 		To:             "+8613812345678",
 		Body:           "code 654321",
@@ -54,23 +51,8 @@ func TestLogSenderRedactsOTP(t *testing.T) {
 	}
 }
 
-func TestNewLogSenderForEnvRefusesProductionAndStaging(t *testing.T) {
-	for _, env := range []string{"production", "staging", "Production"} {
-		s, err := NewLogSenderForEnv(&bytes.Buffer{}, env, false)
-		if s != nil || !errors.Is(err, notify.ErrLogSinkDisabled) {
-			t.Fatalf("env %s: sender=%v err=%v", env, s, err)
-		}
-	}
-	if _, err := NewLogSenderForEnv(&bytes.Buffer{}, "production", true); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := NewLogSenderForEnv(&bytes.Buffer{}, "development", false); err != nil {
-		t.Fatal(err)
-	}
-}
-
 func TestLogSenderNilWriter(t *testing.T) {
-	sender := newLogSender(nil)
+	sender := NewLogSender(nil)
 	if err := sender.Send(context.Background(), Message{To: "+1", Body: "x"}); err != nil {
 		t.Fatalf("Send() = %v", err)
 	}

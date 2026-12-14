@@ -350,7 +350,7 @@ func TestSendAcceptsCleanHeaders(t *testing.T) {
 
 func TestLogMailer(t *testing.T) {
 	var buf bytes.Buffer
-	m := newLogMailer(&buf)
+	m := NewLogMailer(&buf)
 	err := m.Send(context.Background(), Message{
 		From:     "dev@localhost",
 		To:       []string{"a@example.com"},

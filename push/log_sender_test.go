@@ -3,16 +3,13 @@ package push
 import (
 	"bytes"
 	"context"
-	"errors"
 	"strings"
 	"testing"
-
-	"github.com/andywang2011/go-notify"
 )
 
 func TestLogSenderSuccess(t *testing.T) {
 	var buf bytes.Buffer
-	s := newLogSender(&buf)
+	s := NewLogSender(&buf)
 	err := s.Send(context.Background(), Message{
 		Tokens: []string{"tok1"},
 		Title:  "Hi",
@@ -31,7 +28,7 @@ func TestLogSenderSuccess(t *testing.T) {
 
 func TestLogSenderRedactsTokenAndBody(t *testing.T) {
 	var buf bytes.Buffer
-	s := newLogSender(&buf)
+	s := NewLogSender(&buf)
 	tok := "device-token-abcdefghijklmnopqrst"
 	err := s.Send(context.Background(), Message{
 		Tokens: []string{tok},
@@ -47,20 +44,8 @@ func TestLogSenderRedactsTokenAndBody(t *testing.T) {
 	}
 }
 
-func TestNewLogSenderForEnvRefusesProductionAndStaging(t *testing.T) {
-	for _, env := range []string{"production", "staging"} {
-		s, err := NewLogSenderForEnv(&bytes.Buffer{}, env, false)
-		if s != nil || !errors.Is(err, notify.ErrLogSinkDisabled) {
-			t.Fatalf("env %s: sender=%v err=%v", env, s, err)
-		}
-	}
-	if _, err := NewLogSenderForEnv(&bytes.Buffer{}, "production", true); err != nil {
-		t.Fatal(err)
-	}
-}
-
 func TestLogSenderValidation(t *testing.T) {
-	s := newLogSender(nil)
+	s := NewLogSender(nil)
 	if err := s.Send(context.Background(), Message{}); err == nil {
 		t.Fatal("expected validation error")
 	}

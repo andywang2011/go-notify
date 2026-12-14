@@ -3,6 +3,7 @@ package mail
 import (
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 )
 
@@ -60,3 +61,19 @@ func (c *Config) Validate() error {
 	}
 	return nil
 }
+
+// String masks the password; GoString and LogValue keep %#v and slog handlers
+// (JSON included) on the same masked form.
+func (c Config) String() string {
+	pw := ""
+	if c.Password != "" {
+		pw = "***"
+	}
+	return fmt.Sprintf("mail.Config{Host:%q Port:%d Username:%q Password:%q From:%q TLS:%t Timeout:%s}", c.Host, c.Port, c.Username, pw, c.From, c.TLS, c.Timeout)
+}
+
+// GoString implements fmt.GoStringer.
+func (c Config) GoString() string { return c.String() }
+
+// LogValue implements slog.LogValuer.
+func (c Config) LogValue() slog.Value { return slog.StringValue(c.String()) }

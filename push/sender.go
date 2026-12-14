@@ -52,11 +52,10 @@ func validateMessage(msg Message) error {
 	if len(msg.Tokens) == 0 {
 		return errors.New("push tokens are not set")
 	}
-	for i, tok := range msg.Tokens {
+	for _, tok := range msg.Tokens {
 		if strings.TrimSpace(tok) == "" {
 			return errors.New("push token is empty")
 		}
-		msg.Tokens[i] = strings.TrimSpace(tok)
 	}
 	if strings.TrimSpace(msg.Title) == "" && strings.TrimSpace(msg.Body) == "" && len(msg.Data) == 0 {
 		return errors.New("push message must have title, body, or data")
