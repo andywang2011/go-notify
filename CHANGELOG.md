@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-14
+
 ### Changed (breaking)
 
 - The library no longer knows deployment environment names. `NewLogChannelForEnv`, `sms.NewLogSenderForEnv`, `mail.NewLogMailerForEnv`, `push.NewLogSenderForEnv`, `AllowLogSink` and `ErrLogSinkDisabled` are removed (they hard-coded `"production"` / `"staging"`, a convention of one application framework). Use `NewLogChannel(w)`, `sms.NewLogSender(w)`, `mail.NewLogMailer(w)`, `push.NewLogSender(w)`; whether a log sink may run in a deployment is the caller's decision. Redaction is unchanged. **Needs a minor bump with a note; callers must rename.**
