@@ -15,7 +15,7 @@ description: >-
 
 - Config 注入；无 viper / 不读 env / 无 Fatal / 无单例。
 - failover 仅在 `ErrNotAccepted` 时切换；日志脱敏不可放松。
-- 阿里云签名用 `go-aliyun/signer`，不自实现。
+- 阿里云签名用 `go-alibaba/aliyun/signer`，不自实现。
 - 行为变更写 CHANGELOG 并提醒人打 tag；不碰应用侧 go.mod。
 
 ## 流程
