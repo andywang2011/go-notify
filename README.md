@@ -1,8 +1,11 @@
 # go-notify
 
 Unified notification Channel (failover + redacting log) with SMS, mail, and push provider ports.
-
 Subpackages: [sms](sms/), [mail](mail/), [push](push/).
+
+[![Go Reference](https://pkg.go.dev/badge/github.com/andywang2011/go-notify.svg)](https://pkg.go.dev/github.com/andywang2011/go-notify)
+[![test](https://github.com/andywang2011/go-notify/actions/workflows/test.yml/badge.svg)](https://github.com/andywang2011/go-notify/actions/workflows/test.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 ## Install
 
@@ -32,15 +35,17 @@ fmt.Println(notify.ValidateE164("+15551234567") == nil)
 
 ## Examples
 
+Each directory under [`examples/`](examples) is a standalone program:
+
+| Example | What it shows |
+|---|---|
+| [`failover/`](examples/failover) | when NewFailover advances to the next channel and when it must not, plus the redacting log sink |
+
 ```bash
-go test -run Example ./...
+cd examples && go run ./failover
 ```
 
-Provider ports:
-
-```bash
-go test ./sms/... ./mail/... ./push/...
-```
+`example_test.go` additionally carries the compiled examples that render on pkg.go.dev.
 
 ## License
 
