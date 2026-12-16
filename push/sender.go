@@ -44,6 +44,8 @@ type InvalidTokenError struct {
 	Err error
 }
 
+// Error reports how many device tokens the provider rejected, never the token
+// values themselves.
 func (e *InvalidTokenError) Error() string {
 	if e == nil {
 		return ErrInvalidToken.Error()
@@ -72,6 +74,8 @@ type PartialError struct {
 	Err      error
 }
 
+// Error reports how many device tokens were accepted before the failure, never
+// the token values themselves.
 func (e *PartialError) Error() string {
 	if e == nil {
 		return "push: partial send"
@@ -79,6 +83,7 @@ func (e *PartialError) Error() string {
 	return fmt.Sprintf("push: accepted %d token(s) before failure: %v", len(e.Accepted), e.Err)
 }
 
+// Unwrap returns Err, the failure that stopped the batch.
 func (e *PartialError) Unwrap() error { return e.Err }
 
 func validateMessage(msg Message) error {
