@@ -6,7 +6,7 @@ globs:
 
 # go-notify
 
-Source of truth: [CLAUDE.md](../../CLAUDE.md). General standard: `docs/GO_LIBS.md`.
+Source of truth: [CLAUDE.md](../../CLAUDE.md). Contributor rules: [CONTRIBUTING.md](../../CONTRIBUTING.md).
 
 - The caller injects Config. No viper, no environment reads, no Fatal, no singletons. The log sink must redact.
 - Alibaba Cloud signing always goes through `go-alibaba/aliyun/signer`; no vendor SDK is pulled in.
