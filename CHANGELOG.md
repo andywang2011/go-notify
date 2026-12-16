@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-16
+
 ### Documentation
 
 - Added a runnable `Example*` for `mail`: a subject or recipient carrying CR or LF is refused with `ErrHeaderInjection` rather than sanitised, so user-supplied data cannot append an SMTP header such as a `Bcc`.
