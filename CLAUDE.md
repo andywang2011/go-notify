@@ -1,12 +1,15 @@
-# go-notify AI 开发上下文
+# go-notify AI development context
 
-> 单一事实源（中文）。`AGENTS.md` 是指向本文件的符号链接。
-> 下列文件在上游 monorepo 里，不随本仓库发布：仓库总规则（monorepo 根 `AGENTS.md`）、建库/发布规范（`docs/GO_LIBS.md`）、职责索引（`GO_MODULES.md`）。
+> Single source of truth. `AGENTS.md` is a symlink to this file.
+> These files live in the upstream monorepo and are not published with this
+> repository: the repository-wide rules (monorepo root `AGENTS.md`), the library
+> authoring and release standard (`docs/GO_LIBS.md`), and the module index
+> (`GO_MODULES.md`).
 
-## 定位
+## Scope
 
-- 独立 module `github.com/andywang2011/go-notify`：统一通知 `Channel`（failover + 脱敏日志 sink），子包 `sms` / `mail` / `push` 提供各渠道 provider。
-- 唯一的 go-* 依赖：`go-alibaba/aliyun/signer`（阿里云 RPC 签名，零依赖嵌套 module）。厂商 SDK 一律不引入，走标准库 `net/http` / `net/smtp`。
+- Standalone module `github.com/andywang2011/go-notify`: a unified notification `Channel` with failover and a redacting log sink, plus the `sms`, `mail` and `push` subpackages holding each channel's providers.
+- The only go-* dependency is `go-alibaba/aliyun/signer` for Alibaba Cloud RPC signing, a zero-dependency nested module. No vendor SDK is ever pulled in; outbound traffic uses the standard library's `net/http` and `net/smtp`.
 
 ## Commands
 
@@ -15,20 +18,20 @@ go build ./... && go test -race ./...
 go doc ./sms
 ```
 
-## 设计约束（doc.go 为事实源）
+## Design constraints (doc.go is the source of truth)
 
-- Config 注入；无 viper / 不读环境变量 / 无 `log.Fatal` / 无包级单例；`New*` 返回接口。
-- failover 只在 `ErrNotAccepted` 时切换下一渠道；可能已受理的发送错误原样返回。
-- 日志 sink 会脱敏 subject/body/meta/headers/token；库内**不出现环境名**（production/staging 等）：`NewLogChannel`/`NewLogSender`/`NewLogMailer` 无环境参数，是否允许由调用方决定（环境概念属于应用框架，不属于开源库）。
-- SMTP：TLS 最低 1.2；地址/主题/头含 CR/LF 返回 `ErrHeaderInjection`。
-- 签名算法不自实现：阿里云签名统一用 `go-alibaba/aliyun/signer`。
+- The caller injects Config. No viper, no environment reads, no `log.Fatal`, no package-level singletons. `New*` returns an interface.
+- Failover moves to the next channel only on `ErrNotAccepted`; a send error that may already have been accepted is returned as is.
+- The log sink redacts the subject, body, meta, headers and tokens. The library **never mentions an environment name** such as production or staging: `NewLogChannel`, `NewLogSender` and `NewLogMailer` take no environment parameter, and whether to allow something is the caller's decision, because the notion of an environment belongs to the application framework rather than an open-source library.
+- SMTP requires TLS 1.2 or better. An address, subject or header containing CR or LF returns `ErrHeaderInjection`.
+- Never implement a signing algorithm here: Alibaba Cloud signing always goes through `go-alibaba/aliyun/signer`.
 
-## 改库规则
+## Rules for changing this library
 
-- 公共 API 破坏性变更 → CHANGELOG + major；行为变更 → CHANGELOG + 提醒人打 tag；不碰应用侧 go.mod、不加 replace。
-- README 仅四段；Quick start 与 `example_test.go` 逐字一致；导出标识符英文 godoc。
-- 测试：mock/fake 不连真实服务；错误信息不得含手机号、邮箱、AK/SK、token。
+- A breaking change to the public API takes CHANGELOG plus a major version. A behaviour change goes in the CHANGELOG, then ask the maintainer to tag. Do not touch the application side's `go.mod` and do not add a `replace`.
+- The README has exactly four sections; the Quick start stays word for word identical to `example_test.go`. Every exported identifier carries English godoc.
+- Tests: mocks and fakes only, never a real service. An error message must never contain a phone number, an email address, an access key or a token.
 
-## 文档索引
+## Document index
 
 [doc.go](doc.go) · [README.md](README.md) · [CHANGELOG.md](CHANGELOG.md) · example_test.go

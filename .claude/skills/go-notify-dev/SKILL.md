@@ -7,20 +7,21 @@ description: >-
   demo-* business code that merely sends notifications.
 ---
 
-# go-notify 库开发
+# Working on the go-notify library
 
-事实以 [CLAUDE.md](../../../CLAUDE.md) 为单一事实源；通用规范见 `docs/GO_LIBS.md`。
+[CLAUDE.md](../../../CLAUDE.md) is the single source of truth; the general
+standard is `docs/GO_LIBS.md`.
 
 ## Hard rules
 
-- Config 注入；无 viper / 不读 env / 无 Fatal / 无单例。
-- failover 仅在 `ErrNotAccepted` 时切换；日志脱敏不可放松。
-- 阿里云签名用 `go-alibaba/aliyun/signer`，不自实现。
-- 行为变更写 CHANGELOG 并提醒人打 tag；不碰应用侧 go.mod。
+- The caller injects Config. No viper, no environment reads, no Fatal, no singletons.
+- Failover moves on only for `ErrNotAccepted`. Log redaction must not be relaxed.
+- Alibaba Cloud signing uses `go-alibaba/aliyun/signer`; never implement it here.
+- Record a behaviour change in the CHANGELOG and ask the maintainer to tag; do not touch the application side's `go.mod`.
 
-## 流程
+## Procedure
 
-1. 读 doc.go + `go doc ./<sub>`。
-2. 实现 + 测试（mock/fake，错误信息不含 PII 和密钥）。
-3. 同步 doc.go / example_test.go / CHANGELOG.md。
-4. `go build ./... && go test -race ./...`。
+1. Read `doc.go` and `go doc ./<subpackage>`.
+2. Implement, with mock or fake tests, checking that no error message carries PII or a key.
+3. Keep `doc.go`, `example_test.go` and `CHANGELOG.md` in step.
+4. Run `go build ./... && go test -race ./...`.
