@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Documentation
 
+- Added a runnable `Example*` for `mail`: a subject or recipient carrying CR or LF is refused with `ErrHeaderInjection` rather than sanitised, so user-supplied data cannot append an SMTP header such as a `Bcc`.
 - Added `examples/failover`, a standalone program covering a scenario the README cannot show in one snippet. It is a separate module with a `replace` onto this checkout, and CI builds and vets it, so it cannot go stale.
 - `README.md` carries the standard badge row (pkg.go.dev, the `test` workflow, the licence), so the published repository states its build and licence status up front.
 - The `Examples` section now states where runnable examples are, rather than asking the reader to go looking in the test files.
